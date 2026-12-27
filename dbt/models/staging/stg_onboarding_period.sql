@@ -1,0 +1,20 @@
+select
+    id as onboarding_period_id,
+    type as onboarding_period_type,
+    employee_id,
+    employer_id,
+    enrollment_period_id as open_enrollment_period_id,
+    class as employee_class,
+    is_active,
+    is_waived,
+    is_special_enrollment,
+    waived_at,
+    waived_reason,
+    last_user_login,
+    allowance,
+    {{ to_date('onboarding_from') }} as onboarding_from,
+    {{ to_date('onboarding_until') }} as onboarding_until,
+    {{ to_date('effective_from') }} as effective_from,
+    {{ to_date('effective_until') }} as effective_until,
+    created_at
+from {{ source('gold', 'onboarding_period') }}

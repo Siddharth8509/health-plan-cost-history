@@ -1,0 +1,677 @@
+# What every table and column means. tools/data_dictionary turns this into docs/data-dictionary.md and fails when a
+# column of the schema has no description here. A description under `columns` wins over the one under `common`.
+
+tables:
+  # ---- HR application (Postgres app.*, and silver.* and gold.* with the same columns)
+  user: "Everybody who can log in: employees, employers' HR staff and brokers."
+  agency: Broker agencies. Some sell the product to employers, some help employees enroll, some do both.
+  agent: The people who work for an agency.
+  employer: The companies that give their employees an allowance.
+  employer_contacts: Who to call at an employer, per subject.
+  sub_entity: First level of an employer's own structure, for example a location.
+  sub_entity_2: Second level of an employer's own structure, for example a department.
+  class_definition: The rules of one employer and year that divide employees into classes. A class decides the allowance.
+  class_definition_item: One class, and what an employee must have to belong to it.
+  employee: One row per employee as they are today. The most important table of pipeline 1.
+  dependent: Family members an employee has registered.
+  eligibility_history: Earlier periods in which an employee had a right to the allowance.
+  leave_of_absence: Employees who are away for longer, and who pays their insurance meanwhile.
+  employee_change_log: The application's own log of address, pay-type and class changes. We use it to check our history.
+  open_enrollment_period: The weeks in which the employees of one employer choose a plan for the next plan year.
+  allowance_model: The allowances of one employer for one year.
+  allowance_model_item: One line of the allowance table, for an age group, class and family type.
+  onboarding_period: One enrollment of one employee, from the invitation to the choice. The centre of pipeline 2.
+  qualifying_life_event: Why somebody could enroll outside the yearly window, for example a marriage or a birth.
+  insured: The household as it was at the moment of an enrollment. A copy, so that later changes don't rewrite the past.
+  shopping_preference_option: The possible answers to the questions asked before choosing a plan.
+  shopping_preference: The answer an employee gave. Decides how the recommendation weighs risk against price.
+  drug_preference: Medicines a household uses.
+  provider_preference: Doctors and clinics a household wants to keep.
+  benefit: The outcome of an enrollment. A chosen plan with its price and status, or an extra such as dental.
+  benefit_to_insured: Which household members a benefit covers.
+  carrier_application: The electronic application sent to the insurer, and what the insurer answered.
+  enrollment_activity_log: Everything that happened to an enrollment, and who did it.
+  serving.plan_recommendations: The result of pipeline 2 that the application shows. The only table we write to in this database.
+  # ---- plan vendor
+  cdc_plans: Health plans with their limits, benefits (as text) and links. 110 columns.
+  cdc_pricings: Monthly price per plan and rating area, one column per age, with and without tobacco. 145 columns.
+  cdc_issuers: Insurance companies.
+  cdc_counties: Counties of a state.
+  cdc_rating_areas: The areas an insurer may set different prices for.
+  cdc_service_areas: The areas in which an insurer sells.
+  cdc_plan_counties: Which plan is sold in which county.
+  cdc_zip_counties: Which ZIP code lies in which county and rating area. A ZIP code can lie in two counties.
+  cdc_service_area_zip_counties: Which ZIP codes and counties belong to a service area.
+  # ---- lakehouse
+  dim_plans: Plans with real numbers and dates instead of text. Withdrawn plans stay.
+  plan_benefit_design: One row per plan, benefit and network side. The vendor's free text turned into amounts.
+  plan_pricing_detailed: One price per plan, ZIP code, county and age.
+  medical_plans: The plan catalogue. What reports and the ranking use.
+  plan_benefits_standardized: The benefits people compare, as amounts and relative to the state's average, and the coverage score.
+  plan_pricing_zip: Prices for a household's address. The largest table, partitioned by year and state.
+  expected_oop: What a household of this size and health is expected to pay itself in a year, per plan.
+  plan_recommendations: The best five plans per enrollment, with every number that led to the order.
+  mrt_main_enrollment_report: One row per enrollment. For account managers and the operations team.
+  mrt_affordability_report: One row per employee and month. For employers and their compliance advisers.
+  mrt_business_figures: The totals the dashboards show, without personal data. One row per question, plan year, day, company and answer.
+  # ---- operations
+  job_run: The run log. One row per job, layer and table, and one per DAG run (layer "dag").
+  watermark: How far each step has read.
+  loaded_file: Files that are already in bronze, so that each is loaded once.
+  rejected_rows: Rows a job refused, with the reason and an example.
+  data_check: The results of all data checks.
+  capture_status: One row, updated every 15 seconds by the capture service. Is it alive, and how far behind?
+  capture_batch: One row per file that capture wrote.
+  dbt_result: One row per model, test, seed and snapshot in each dbt run.
+  label: The words people read on the dashboards for every technical name.
+  business_figure: A copy of reports.mrt_business_figures, so that a dashboard answers in milliseconds.
+  platform_state: Facts the DAGs need before they start, such as "the history has been loaded".
+  schema_change: The changes to this database that were already done, so that none is done twice. `update.sh` looks here at every start.
+
+common:
+  id: Unique identifier.
+  created_at: When the row was created.
+  updated_at: When the row was last saved. Not a business column; a save without a change makes no new version.
+  first_name: First name.
+  last_name: Last name.
+  gender: Gender.
+  date_of_birth: Date of birth, as text (YYYY-MM-DD).
+  email: Work email address, also the login name.
+  phone: Phone number.
+  phone_number: Phone number.
+  logo_url: Link to the logo.
+  employer_id: The employer.
+  employee_id: The employee.
+  user_id: The login account.
+  onboarding_period_id: The enrollment.
+  year: Plan year.
+  plan_year: Plan year.
+  is_pregnant: Pregnant at the moment of the answer.
+  is_smoker: Uses tobacco. Insurers may ask up to 50% more.
+  is_disabled: Has a disability, which can extend cover for a child past 26.
+  ssn: Social security number. In Postgres the number itself; everywhere else a keyed code (HMAC-SHA256).
+  citizenship_status: Citizenship, which the application form asks for.
+  marital_status: Marital status. Added to the application on 1 September 2026, so older versions have no value.
+  zip_code: ZIP code.
+  fips_code: County, as its five-digit federal code. Decides together with the ZIP code which plans are sold.
+  state: State, two letters.
+  state_code: State, two letters.
+  rating_area: Rating area of the address. Insurers set prices per rating area.
+  locality: City.
+  street_name: Street.
+  street_number: House number.
+  subpremise: Flat or suite number.
+  latitude: Latitude of the address.
+  longitude: Longitude of the address.
+  county_resolution_source: How the county was found, for example by the census service or by hand.
+  geocoded_fips_code: The county the map service gave. Can differ from fips_code when somebody corrected it.
+  address_resolved_at: When the address was looked up.
+  residential_address: Home address in one line.
+  mailing_address: Postal address in one line.
+  wage_type: Salary or paid by the hour.
+  employment_type: Full time or part time.
+  custom_class_category: Extra label of the employer that can decide the class.
+  personal_email: Private email address.
+  effective_from: First day of cover, as text (YYYY-MM-DD).
+  effective_until: Last day of cover, as text (YYYY-MM-DD).
+  onboarding_from: First day on which a choice can be made, as text (YYYY-MM-DD).
+  onboarding_until: Last day on which a choice can be made, as text (YYYY-MM-DD).
+  eligible_from: First day with a right to the allowance, as text (YYYY-MM-DD).
+  eligible_until: Last day with a right to the allowance, as text (YYYY-MM-DD).
+  submission_type: How the choice was handed in, for example by the employee, or AUTOMATIC when the application did it itself.
+  is_impersonated: An agent did this while logged in on behalf of the employee.
+  # plans, in silver and gold
+  plan_id: The plan.
+  age: Age in whole years, 0 to 65. By law, everybody of 64 or older pays the same.
+  county_name: County.
+  metal_level: Bronze, silver, gold and so on. The higher the level, the more the plan pays.
+  issuer_name: Insurance company.
+  hios_issuer_id: The insurer's federal number.
+  plan_name: Name of the plan, as customers see it.
+  plan_marketing_name: Name of the plan, as customers see it.
+  plan_type: HMO, PPO, EPO or POS. Decides which doctors are covered.
+  network_type: HMO, PPO, EPO or POS. Decides which doctors are covered.
+  network_name: Name of the network of doctors.
+  network_size: Number of doctors and hospitals in the network.
+  service_area_id: Area in which the plan is sold.
+  medical_deductible_individual: What one person pays per year before the plan starts paying.
+  medical_deductible_family: The same for the whole family.
+  medical_maximum_out_of_pocket_individual: The most one person pays per year. Above it the plan pays everything.
+  medical_maximum_out_of_pocket_family: The same for the whole family.
+  drug_deductible_individual: Separate yearly deductible for medicines, for one person.
+  drug_deductible_family: The same for the whole family.
+  drug_maximum_out_of_pocket_individual: Separate yearly limit for medicines, for one person.
+  drug_maximum_out_of_pocket_family: The same for the whole family.
+  drug_limits_assumed: True when the vendor gave no separate drug limits, so medicines count towards the medical ones.
+  coinsurance: Share the patient pays after the deductible, between 0 and 1.
+  actuarial_value: Share of all costs the plan pays for an average population, in percent.
+  embedded_deductible: Each family member has a deductible of their own inside the family's.
+  hsa_eligible: Can be combined with a tax-free health savings account.
+  on_market: Sold on the public exchange.
+  off_market: Sold directly by the insurer.
+  gated: A specialist needs a referral from the family doctor.
+  adult_dental: Includes dental care for adults.
+  child_dental: Dental care for children. In bronze as text, in silver and gold as true or false.
+  out_of_network_coverage: Pays something for doctors outside the network.
+  telemedicine: Includes care by video.
+  standardized_plan: Has the standard benefits the government prescribes.
+  actively_marketed: The insurer is selling the plan now.
+  plan_market_var: On the exchange, off it, or both.
+  sbc_url: Link to the official summary of benefits.
+  drug_formulary_url: Link to the list of covered medicines.
+  network_provider_directory_url: Link to the list of doctors.
+  customer_service_phone_number: Phone number of the insurer.
+  quality_overall: Federal quality rating, 1 to 5 stars.
+  quality_medical_care: Quality rating for medical care, 1 to 5 stars.
+  quality_member_experience: Quality rating by members, 1 to 5 stars.
+  quality_plan_administration: Quality rating for administration, 1 to 5 stars.
+  effective_date: First day of the plan year for which this row holds.
+  expiration_date: Last day of the plan year for which this row holds.
+  vendor_updated_at: When the vendor last changed the plan.
+  available_from: The delivery with which the plan appeared.
+  available_to: The delivery from which it was missing. Empty while the plan is sold.
+  is_available: Still being sold.
+  coverage_score: How generous the plan is. 0 is the average plan of the same state and year, higher is better.
+  calculated_at: When this row was calculated.
+  monthly_premium_after_allowance: What the household pays per month after the employer's allowance. Never below zero.
+  expected_yearly_cost: Premium after allowance for twelve months, plus the expected medical costs.
+  bad_year_cost: Expected yearly cost plus the risk. What a year costs if everybody in the household needs a lot of care.
+  total_score: Weighted sum of the four points. Higher is better, and decides the rank.
+  label: Why this plan is on the list, for example Lowest yearly cost.
+  rank: Place on the list, 1 to 5.
+  is_frozen: "The enrollment is decided, and the list no longer changes."
+  # operations
+  pipeline: Which pipeline, for example hr_history, plan_feed, recommendations, reports, quality or maintenance.
+  layer: Which layer, for example bronze, silver, gold, serving, check, or dag for a whole DAG run. In watermark also announced, the news that the next pipeline has been told about.
+  table_name: The table.
+
+patterns:
+  - { column: "age_(\\d+)_tobacco", text: "Monthly price at age {0} for somebody who uses tobacco." }
+  - { column: "age_(\\d+)", text: "Monthly price at age {0}." }
+  - { column: "(.*)_raw_text", text: "The vendor's own text behind {0}." }
+  - { column: "(.*)_points", text: "Points for {0}, from 0 (worst plan for this household) to 1 (best), before weighing." }
+  - { column: "care_level_1_count", text: "People in the household who expect little care (ESSENTIAL)." }
+  - { column: "care_level_2_count", text: "People who expect a moderate amount of care (MODERATE)." }
+  - { column: "care_level_3_count", text: "People who expect more care than most (ABOVE_AVERAGE)." }
+  - { column: "care_level_4_count", text: "People who expect a lot of care (EXTENSIVE)." }
+  - { column: "(.*)_stand", text: "{0} as distance from the average of its state and year, in standard deviations. Makes different units comparable." }
+
+columns:
+  user:
+    tenant_id: The customer account the login belongs to.
+    profile_picture_url: Link to the profile picture.
+    status: Whether the account has been invited, activated or never used.
+  agency:
+    name: Name of the agency.
+    legal_name: Registered name.
+    type: Sells to employers (PRODUCER), helps employees enroll (ENROLLMENT_TEAM), or a PARTNER.
+    contact_email: General email address.
+    notification_emails: Addresses that receive messages about enrollments.
+    business_address: Address in one line.
+    npn: National licence number of the agency.
+    main_agent_full_name: The responsible agent.
+    main_agent_npn: Licence number of the responsible agent.
+  agent:
+    access_level: What the agent may do in the application.
+    agency_id: The agency the agent works for.
+  employer:
+    name: Name customers know.
+    legal_name: Registered name.
+    business_entity_type: Legal form, for example a corporation or a partnership.
+    address: Head office in one line.
+    payroll_cycle: How often employees are paid.
+    hris_provider: The HR system the employer uses.
+    tax_id_type: Kind of tax number.
+    tax_id: Tax number of the company (invented). In Postgres the number itself; everywhere else a keyed code (HMAC-SHA256).
+    waiting_period: How long a new employee waits before the allowance starts.
+    is_applicable_large_employer: 50 or more full-time employees on average in the year before, part-time hours counted along, so the law on affordable cover applies. Empty as long as the company has no staff on record, for example a prospect.
+    signup_status: How far the employer is, from PROSPECT to ACTIVE.
+    is_demo: A company used for demonstrations. Left out of the reports, but its employees do get recommendations.
+    is_payroll_sync_on: Deductions are sent to the payroll system.
+    is_partners_hub_on: Brokers see this employer in their portal.
+    is_employment_sync_on: Employees are read from the employer's HR system.
+    prospect_transition_time: When the prospect became a customer.
+    prospect_coverage_start_date: The start of cover the prospect asked for.
+    agreement_signed_date: Date of the contract.
+    crm_record_id: Number in the sales system.
+    partner_agency_id: Agency that brought in the employer.
+    producer_id: Agency that sells to the employer.
+    cc_email_list: People who get a copy of every message.
+    producer_agent_id: The selling agent.
+    csm_user_id: The account manager.
+    invitation_link: Link with which the employer signs up.
+    consultation_link: Link for planning a call.
+    monthly_sep_deadline: Day of the month on which special enrollments close.
+    is_monthly_sep_deadline_end_of_month: They close on the last day of the month instead.
+    estimated_employees: Number of employees the sales team expected.
+    estimated_participation_rate: Percentage expected to take part.
+    naics_code: Industry, as the six-digit NAICS code.
+    website_url: Website.
+    state_of_incorporation: State in which the company is registered.
+    years_in_business: Age of the company in years.
+    enrollment_team_responsibilities: Agreements about who helps the employees.
+  employer_contacts:
+    type: Subject, for example legal or finance.
+    is_admin: May change the employer's settings.
+  sub_entity: { name: "Name, for example a city." }
+  sub_entity_2: { name: "Name, for example a department." }
+  class_definition_item:
+    class_definition_id: The set of rules this class belongs to.
+    class_name: Name of the class. Employees and allowance lines refer to it.
+    state: Only employees in this state, if filled.
+    rating_area: Only employees in this rating area, if filled.
+    employment_type: Only full time or only part time, if filled.
+    wage_type: Only salaried or only hourly, if filled.
+    custom_class_category: Only employees with this label, if filled.
+  employee:
+    sub_entity_id: First level in the employer's structure.
+    sub_entity_2_id: Second level in the employer's structure.
+    id_from_employer: Personnel number at the employer.
+    termination_date: Last working day, as text. Empty for people who work there.
+    termination_report_date: The day on which the employer reported it.
+    address: Home address in one line.
+    is_address_manually_verified: Somebody checked the address.
+    class: The class that decides the allowance.
+    salary: Pay per year in dollars.
+    hire_date: First working day, as text.
+  dependent:
+    type: Spouse or partner, or child or other.
+    sub_type: More exactly, for example spouse, domestic partner or child.
+  leave_of_absence:
+    start_date: First day away.
+    end_date: Last day away.
+    payment_by: Who pays the premium meanwhile.
+  employee_change_log:
+    class: The class that decides the allowance.
+    event_timestamp: The moment of the change.
+  open_enrollment_period:
+    payment_method: Employees pay the insurer themselves, or through the platform.
+    initial_draw_amount: First amount taken from the employer for premiums.
+    initial_draw_date: When that happens.
+    reserve_amount: Amount that must stay in the account.
+    threshold_amount: Balance below which more is taken.
+    is_aor_changed: The agent of record changed with this period.
+    is_domestic_partner_allowed: Partners without marriage can be insured.
+    is_dental_enabled: Employees can also choose dental cover.
+    is_vision_enabled: Employees can also choose cover for glasses.
+    is_qme_enabled: Allowance left over can pay for medical expenses.
+  allowance_model:
+    use_excess_stipend: What is left of the allowance can be used for other benefits.
+  allowance_model_item:
+    allowance_model_id: The allowance table this line belongs to.
+    age_from: Youngest age for this line.
+    age_to: Oldest age for this line.
+    stipend: Allowance in whole dollars per month.
+    class: The class this line is for.
+    family_unit: Employee alone, with spouse, with children, or the whole family.
+    number_of_dependents: Only for this number of dependents, if filled.
+  onboarding_period:
+    type: A choice made here (SHOPPING), or somebody reporting a plan they already have (REPORTING).
+    enrollment_period_id: The employer's yearly window.
+    is_active: The window is open and the employee still has to choose. False as soon as they chose or said no, or when the window has closed.
+    waived_at: When the employee said no.
+    allowance: Allowance in whole dollars per month, fixed at the start.
+    is_special_enrollment: Outside the yearly window, after a life event or for a new employee.
+    is_waived: The employee doesn't want a plan.
+    waived_reason: Why not.
+    last_user_login: Last time the employee logged in during the enrollment.
+    class: The employee's class at the start.
+    enrollment_team_id: The agency that helps.
+    enrollment_tags: Labels the operations team put on it.
+  qualifying_life_event:
+    type: What happened.
+    other_reason: In words, when it was something else.
+    occurred_on: When it happened, as text.
+  insured:
+    type: The employee, a spouse or partner, or a child or other.
+    subtype: More exactly, for example spouse, domestic partner or child.
+    period_id: The enrollment this copy was made for.
+    anticipated_care_level: How much care this person expects next year. The main input for the expected costs.
+    company_email: Work email address.
+    dependent_id: The family member this is a copy of. Empty for the employee.
+  shopping_preference_option:
+    type: The question.
+    version: Version of the question.
+    value: The answer as it is stored.
+    label: The answer as people see it.
+    display_order: Place in the list.
+  shopping_preference:
+    type: The question.
+    version: Version of the question.
+    value: The answer.
+  drug_preference:
+    external_id: Identifier in the drug database.
+    med_id: Number of the medicine in the drug database.
+    rx_cui_id: National code of the medicine.
+    name: Name of the medicine.
+  provider_preference:
+    npi: National number of the doctor or clinic.
+    name: Name.
+    specialty: Field of medicine.
+    provider_type: A person or an organisation.
+  benefit:
+    benefit_type: Medical, dental, vision and so on.
+    period_id: The enrollment.
+    member_id: Membership number at the insurer.
+    status: Where the plan stands, from IN_CART to ACTIVE and ENDED. ENDED also when it was cancelled before it started; the reports tell those two apart.
+    external_plan_id: The plan in the vendor's catalogue. Links pipeline 1 to pipeline 2.
+    premium: Price per month for everybody covered.
+    self_pay_amount: Part the employee pays directly to the insurer.
+    is_hsa_eligible: Can be combined with a health savings account.
+    is_plan_manually_entered: Typed in by hand, so it isn't in our catalogue.
+    plan_name: Name of the plan at the moment of the choice.
+    carrier_name: Insurer at the moment of the choice.
+    deductible: Yearly deductible at the moment of the choice.
+    max_out_of_pocket: Yearly limit at the moment of the choice.
+    plan_benefits_summary_url: Link to the summary of benefits.
+    employee_monthly_contribution: What the employee pays per month.
+    employer_monthly_contribution: What the employer pays per month, at most the premium.
+    self_report_type: For reported plans. New, confirmed or updated.
+    is_combined_plan: Several plans reported as one, for example Medicare for one person and a plan for the rest of the family.
+    extended_plan_details: Further details, as JSON text.
+    plan_market: Bought on the exchange or directly.
+    plan_self_enroll_type: Whether the employee can apply at the insurer without help.
+    plan_policy_type: Individual plan, Medicare, or both.
+    is_carrier_special_requests_confirmed: The insurer's extra questions are answered.
+    is_state_exchange_special_requests_confirmed: The exchange's extra questions are answered.
+    is_aor_confirmed_by_employee: The employee confirmed who their agent is.
+    enrollment_agent_id: The agent who handles it.
+    submitted_at: When the choice was handed in.
+    application_sent_at: When the application went to the insurer.
+    application_sent_by_first_name: Who sent it, first name.
+    application_sent_by_last_name: Who sent it, last name.
+    application_submission_method: How it was sent, for example as PDF or electronically.
+    enrollment_confirmed_at: When the insurer confirmed.
+    confirmed_by_first_name: Who recorded the confirmation, first name.
+    confirmed_by_last_name: Who recorded the confirmation, last name.
+    initial_premium_payment_status: Whether the first premium is paid.
+    auto_pay_status: Whether the premium is paid automatically.
+    monthly_auto_pay_date: Day of the month on which it is paid.
+    is_monthly_auto_pay_date_end_of_month: Paid on the last day of the month instead.
+    payment_method_override: Another way of paying than usual.
+  benefit_to_insured:
+    benefit_id: The benefit.
+    insured_id: The person it covers.
+  carrier_application:
+    benefit_id: The chosen plan it is for.
+    provider: The channel it was sent through.
+    application_id: Number of the application at the exchange.
+    policy_id: Policy number at the insurer.
+    issuer_member_id: Membership number at the insurer.
+    is_synced_with_benefit: The answer has been copied to the benefit.
+    status: Where the application stands. CANCELLED when the plan never started, TERMINATED when it ended later.
+    policy_status: What the insurer says about the policy.
+    policy_status_updated_date: When the insurer last said so.
+    payment_status: What the insurer says about payment.
+    payment_status_updated_date: When the insurer last said so.
+    autopay_indicator: The premium is paid automatically.
+    submitted_at: When it was sent.
+    effectuated_at: When the insurer put the policy in force. Usually before the first day of cover.
+    terminated_at: When the policy ended.
+  enrollment_activity_log:
+    benefit_ids: The benefits it was about.
+    benefit_types: Their types.
+    activity: What happened.
+    performed_by_type: A person, the system, or the sync with the HR system.
+    performed_by_id: Who did it.
+    performed_by_email: Their email address.
+    performed_by_first_name: Their first name.
+    performed_by_last_name: Their last name.
+    correlation_id: The same for all entries of one action.
+    flow_id: The screen flow it belongs to.
+    metadata: Details, as JSON. For an amount for example the old and the new value.
+  # ---- vendor files: the columns that aren't benefits, prices or explained under `common`
+  cdc_plans:
+    id: The plan.
+    carrier_name: Insurance company.
+    display_name: Name of the plan with the insurer in front.
+    name: Name of the plan.
+    source: Where the vendor got the plan from.
+    type: Kind of plan. Always a plan under the Affordable Care Act here.
+    age29_rider: Children can stay insured until 29.
+    benefits_summary_url: Link to the official summary of benefits.
+    buy_link: Link to the insurer's shop.
+    dp_rider: Domestic partners can be insured.
+    fp_rider: Includes family planning.
+    family_drug_deductible: Yearly deductible for medicines, family, as text.
+    family_drug_moop: Yearly limit for medicines, family, as text.
+    family_medical_deductible: Yearly deductible, family, as text.
+    family_medical_moop: Yearly limit, family, as text.
+    individual_drug_deductible: Yearly deductible for medicines, one person, as text.
+    individual_drug_moop: Yearly limit for medicines, one person, as text.
+    individual_medical_deductible: Yearly deductible, one person, as text.
+    individual_medical_moop: Yearly limit, one person, as text.
+    level: Metal level.
+    plan_market: On the exchange, off it, or both.
+    chiropractic_services: Benefit text for chiropractic care. Not used, because it isn't in the expected costs.
+    mail_order_rx: Price factor for medicines by post.
+    plan_calendar: Whether the deductible restarts on 1 January.
+    skilled_nursing_facility_365: Pays for a nursing home during the whole year.
+    essential_health_benefits_percentage: Share of the premium that pays for legally required benefits.
+    covered_ages: Ages the plan is for.
+    formulary_name: Name of the list of medicines.
+    issuer_plan_code: The insurer's own code.
+    key_benefits_complete: The vendor has checked the most important benefits.
+    sbc_name: File name of the summary of benefits.
+    premium: Example price. Always empty, prices are in the pricings file.
+    premium_subsidized: Example price with subsidy. Always empty.
+    package_codes: Codes of plans sold together.
+    plan_coinsurance: The patient's share after the deductible, as text.
+    infertility_treatment_rider: Includes fertility treatment.
+    abortion_rider: Includes abortion.
+    plan_ancestors: The plans this one replaces, by year.
+    carrier_disclaimers: Legal text of the insurer.
+    estimated_actuarial_value: The vendor's estimate, when the official value is missing.
+    summary_of_benefits_url: Second link to the summary of benefits.
+    cms_quality_ratings_overall: Federal quality rating, 1 to 5 stars.
+    cms_quality_ratings_medical_care: Rating for medical care.
+    cms_quality_ratings_member_experience: Rating by members.
+    cms_quality_ratings_plan_administration: Rating for administration.
+    carrier_brand_id: Number of the insurer's brand.
+    updated_at: When the vendor last changed the plan.
+    effective_date: First day for which this line holds.
+    expiration_date: Last day for which this line holds.
+  cdc_pricings:
+    child_only: Price for a child alone, for insurers who use one price.
+    family: Price for a family, for insurers who use one price.
+    fixed_price: One price for all ages.
+    rating_area_id: The rating area.
+    single: Price for one adult, for insurers who use one price.
+    single_and_children: The same with children.
+    single_and_spouse: The same with a spouse.
+    single_tobacco: The same for one adult who uses tobacco.
+    source: Where the vendor got the price from.
+    updated_at: When the vendor last changed the price.
+    effective_date: First day for which this price holds.
+    expiration_date: Last day for which this price holds.
+  cdc_issuers: { name: "Name.", alternate_name: "Other name.", logo_path: "File name of the logo." }
+  cdc_counties:
+    id: County, as its five-digit federal code.
+    name: Name.
+    state_id: State, two letters.
+    rating_area_count: Number of rating areas in the county.
+    service_area_count: Number of service areas in the county.
+  cdc_rating_areas: { state_id: "State, two letters." }
+  cdc_service_areas: { issuer_id: "Insurance company.", name: "Name of the area." }
+  cdc_plan_counties: { county_id: "County, as its five-digit federal code." }
+  cdc_zip_counties: { rating_area_id: "The rating area.", county_id: "County, as its five-digit federal code.", zip_code_id: "ZIP code." }
+  cdc_service_area_zip_counties: { county_id: "County, as its five-digit federal code.", zip_code_id: "ZIP code." }
+  # ---- lakehouse
+  plan_benefit_design:
+    benefit_name: One of 40 benefits, for example specialist.
+    is_in_network: For doctors inside the network (true) or outside it.
+    raw_text: The vendor's text.
+    visit_limit: Most visits per year that are covered.
+    share_type: How the patient shares the cost. `$` an amount, `%` a percentage, `PLUS` both, `FREE` nothing, `NC` not covered.
+    is_covered: The plan pays for this at all.
+    is_not_applicable: The benefit doesn't exist for this plan.
+    copay_before_deduct: Amount per visit before the deductible is met. Empty means the full price.
+    copay_after_deduct: Amount per visit after the deductible is met.
+    coinsurance: Share of the price the patient pays after the deductible, between 0 and 1.
+    first_visits: Number of visits with a special price at the start of the year.
+    first_visits_copay: Amount for each of those visits.
+  plan_pricing_detailed:
+    rating_area_id: Rating area of the address.
+    base_premium: Price per month for one person of this age.
+    tobacco_premium: The same for somebody who uses tobacco.
+  plan_pricing_zip:
+    base_premium: Price per month for one person of this age.
+    tobacco_premium: The same for somebody who uses tobacco.
+  plan_benefits_standardized:
+    deductible: Yearly deductible for one person.
+    max_out_of_pocket: Yearly limit for one person.
+    pcp: Amount for a visit to the family doctor after the deductible.
+    specialist: Amount for a visit to a specialist after the deductible.
+    emergency: Amount for the emergency room after the deductible.
+    rx1: Amount for a cheap (generic) medicine.
+    rx2: Amount for a preferred brand medicine.
+    rx3: Amount for another brand medicine.
+  expected_oop:
+    household_size: Number of people the costs are for.
+    medical_expenses: What the household is expected to pay itself in a year, without the premium.
+    risk: How much more it would be if everybody in the household needed the most care.
+  plan_recommendations:
+    monthly_premium: Price per month for everybody covered, before the allowance.
+    expected_medical_cost: What the household is expected to pay itself in a year, without the premium.
+    risk_tolerance: The answer to the question about risk. Decides the weights.
+    plans_compared: Number of plans sold at this address that were compared.
+    decided_at: When the enrollment was decided. Empty while it is open.
+    choice_date: "The day of the choice, where the employers are. Empty while the window is open: then the plans of today count."
+  # ---- reports. The other columns are described where the reports are defined: dbt/models/marts/_marts.yml
+  mrt_main_enrollment_report:
+    is_special_enrollment: Outside the yearly window, for example a new employee or a marriage.
+    employer_name: Name of the employer.
+    industry: The employer's industry, from its NAICS code.
+    sector: The group of industries it belongs to.
+    employer_state: State of the employer's main address.
+    is_applicable_large_employer: 50 or more full-time employees on average in the year before, part-time hours counted along. Only these can be fined for an allowance that is too low.
+    employee_class: The class that decides the allowance.
+    hire_date: First day at work.
+    termination_date: Last day at work. Empty for people who still work there.
+    employee_state: Home state at the moment of this enrollment.
+    employee_zip_code: Home ZIP code at the moment of this enrollment.
+    age_at_coverage_start: Age on the first day of coverage.
+    household_size: Everybody in the household, covered or not.
+    household_family_unit: Who the household consists of. EMPLOYEE_ONLY, EMPLOYEE_SPOUSE, EMPLOYEE_CHILD or FAMILY.
+    covered_family_unit: The same four values, for the people the medical plan covers.
+    is_submitted: A plan was chosen, and not only put in the cart.
+    is_covered_today: The insurer confirmed the plan, and today is within the coverage.
+    waived_reason: Why somebody said no.
+    window_opened_on: First day on which they could choose.
+    window_closes_on: Last day on which they can choose.
+    last_login_at: Last visit to the application.
+    submitted_at: When they chose the plan.
+    application_sent_at: When the application went to the insurer.
+    enrollment_confirmed_at: When the insurer confirmed it.
+    coverage_start: First day of coverage.
+    coverage_end: Last day of coverage.
+    carrier_name: The insurer of the chosen plan.
+    plan_market: ON_EXCHANGE when bought on the public marketplace, otherwise OFF_EXCHANGE.
+    is_hsa_eligible: The plan may be combined with a health savings account.
+    premium: Price of the plan per month.
+    employer_monthly_contribution: The part of the price the allowance pays.
+    employee_monthly_contribution: The part the employee pays.
+    allowance: The most the employer would pay per month for this household.
+    auto_pay_status: Whether the monthly payment to the insurer is automatic, and who arranged it.
+    initial_premium_payment_status: Whether the first month is paid. Coverage doesn't start without it.
+    top_pick_plan_id: The plan we put first.
+    top_pick_plan_name: Its name.
+    top_pick_label: Why we put it first, in a few words.
+    top_pick_premium: Its price per month for this household.
+    top_pick_expected_yearly_cost: Premiums plus what the household will probably pay itself, in a year.
+    plans_compared: How many plans the ranking looked at for this household.
+    deductible_now: The yearly deductible according to the insurer's latest file.
+    max_out_of_pocket_when_chosen: The most a person could pay in a year, as promised at the moment of the choice.
+    max_out_of_pocket_now: The same limit according to the insurer's latest file.
+  mrt_affordability_report:
+    employer_name: Name of the employer.
+    industry: The employer's industry, from its NAICS code.
+    is_applicable_large_employer: 50 or more full-time employees on average in the year before, part-time hours counted along, as the mark was on the 1st of the month. Only these can be fined.
+    employee_class: The class on the 1st of the month. It decides the allowance.
+    age_at_plan_start: Age on the first month of coverage in the plan year. The price of the plan depends on it.
+    silver_plan_id: The cheapest silver plan at the employee's address.
+    silver_plan_name: Its name.
+    silver_plan_issuer: Its insurer.
+    most_the_employee_may_pay: Monthly income times percent_of_income.
+  # ---- operations
+  label:
+    kind: What kind of thing gets a name. Pipeline, step, table, check or state.
+    name: The technical name, as the jobs write it.
+    label: The name people read.
+    explanation: One sentence about it.
+    sort_order: The order on a page.
+  business_figure:
+    topic: Which question the figure answers. The list is in mrt_business_figures.
+    day: The day or the 1st of the month. Empty for a figure about the whole plan year.
+    company: The employer, or the state for the topic allowance_state.
+    item: The answer the figure counts, in the words a dashboard shows.
+    sort_order: The order of the answers of one topic.
+    value: How many. For the topics about money dollars per month, for allowance_limit a percentage.
+    published_at: When the figures were copied from the lakehouse.
+  job_run:
+    job_name: The program.
+    airflow_run_id: The Airflow run that started it. Empty when started by hand.
+    code_version: The version of our code that wrote this row, as it was built into the image. "unknown" when the image has none. Empty in rows that are older than this column.
+    status: Running, success, skipped (nothing to do) or failed.
+    started_at: Start.
+    finished_at: End.
+    duration_s: Duration in seconds.
+    rows_read: Rows read.
+    rows_inserted: Rows added.
+    rows_updated: Rows changed.
+    rows_deleted: Rows removed.
+    rows_rejected: Rows refused.
+    message: The error, or a remark.
+  watermark: { value: "The highest batch or snapshot that is done." }
+  loaded_file:
+    path: Path in the landing bucket.
+    etag: Checksum of the file.
+    size_bytes: Size in bytes.
+    batch_id: Number of the load. Bronze rows carry it as _batch_id.
+    loaded_at: When it was loaded.
+  rejected_rows:
+    recorded_at: When.
+    reason: Why.
+    row_count: How many.
+    example: One of them.
+  data_check:
+    checked_at: When.
+    check_name: Which check. source_vs_gold, history_vs_app_log, known_columns, scd2_valid, plan_counts or delivery_complete.
+    passed: Everything was right.
+    checked_count: Rows compared.
+    failed_count: Rows that were wrong.
+    skipped_count: Rows that changed during the comparison or were still on their way to gold, so nothing can be said about them yet.
+    details: Examples of what was wrong, as JSON.
+  capture_status:
+    slot_name: Name of the place in the change log.
+    heartbeat_at: Last sign of life.
+    started_at: When the service started.
+    confirmed_lsn: Position in the change log up to which everything is stored.
+    backlog_bytes: Size of the change log that hasn't been read yet.
+    last_event_at: Time of the last change.
+    events_total: Changes since the service started.
+  capture_batch:
+    written_at: When the file was written.
+    path: Path in the landing bucket.
+    inserts: New rows in the file.
+    updates: Changed rows in the file.
+    deletes: Removed rows in the file.
+    first_commit: Time of the first change in the file.
+    last_commit: Time of the last change in the file.
+  dbt_result:
+    run_at: When.
+    invocation_id: The dbt run.
+    node_id: Full name in dbt.
+    resource_type: Model, test, unit test, seed or snapshot.
+    name: Short name.
+    status: Success, pass, warn, error, fail or skipped. A warning names wrong rows and stops nothing.
+    execution_s: Duration in seconds.
+    failures: Rows that failed a test.
+    message: What dbt says about it.
+    code_version: The version of our code that built or tested it, as in job_run.
+  platform_state:
+    name: The fact. source_loaded, history_loaded, resync (a second copy of the HR data after a gap), captured_server (the HR database that capture follows), expected_oop_assumptions and coverage_score_settings (checksums of the files with the numbers for those calculations), or an accepted delivery.
+    value: Its value. Mostly the moment since when it is true. For resync also "unfinished", and then capture doesn't start. For captured_server, as JSON, how many times the full copy was made again ("generation"), and the number and timeline by which that server is recognised.
+  schema_change:
+    name: The file in `docker/platform-db/sql/changes`, without `.sql`.
+    done_at: When it was done in this database.

@@ -1,0 +1,232 @@
+1
+00:00:00,140 --> 00:00:02,100
+If an employee moves today,
+
+2
+00:00:02,100 --> 00:00:05,820
+should last month’s health plan cost change?
+
+3
+00:00:06,140 --> 00:00:09,030
+Imagine running stores across several states.
+
+4
+00:00:09,030 --> 00:00:11,800
+A plan that covers your team’s doctors in one
+town
+
+5
+00:00:11,800 --> 00:00:13,780
+might leave them out in another.
+
+6
+00:00:14,140 --> 00:00:17,210
+With an ICHRA, each employee picks a health
+plan.
+
+7
+00:00:17,210 --> 00:00:21,820
+The employer pays them back for eligible
+costs, up to a limit.
+
+8
+00:00:22,140 --> 00:00:24,570
+A premium keeps the policy active.
+
+9
+00:00:24,570 --> 00:00:27,650
+A copay is what you might pay at a visit.
+
+10
+00:00:27,650 --> 00:00:29,780
+This report looks at premiums.
+
+11
+00:00:30,140 --> 00:00:34,330
+For each month, I find the lowest cost silver
+plan for the employee alone.
+
+12
+00:00:34,330 --> 00:00:37,820
+Its price is a benchmark, whatever plan they
+choose.
+
+13
+00:00:38,140 --> 00:00:39,950
+Even if someone covers a family,
+
+14
+00:00:39,950 --> 00:00:43,080
+I subtract the allowance for that employee
+alone.
+
+15
+00:00:43,080 --> 00:00:45,780
+That gives me their share of the benchmark.
+
+16
+00:00:46,140 --> 00:00:50,550
+I compare that share with a limit based on
+pay.
+
+17
+00:00:50,550 --> 00:00:53,820
+If a price is missing, I flag it for review.
+
+18
+00:00:54,140 --> 00:00:57,200
+Take Dennis, a fictional employee in Georgia.
+
+19
+00:00:57,200 --> 00:01:01,820
+On August seventh, he moved from DeKalb to
+Cherokee County.
+
+20
+00:01:02,140 --> 00:01:04,540
+His allowance stayed the same.
+
+21
+00:01:04,540 --> 00:01:08,820
+But his share rose by just over fifty-five
+dollars in September.
+
+22
+00:01:09,140 --> 00:01:12,650
+The problem is, the app only shows his latest
+address.
+
+23
+00:01:12,650 --> 00:01:15,820
+Using that for August would overstate his
+cost.
+
+24
+00:01:16,140 --> 00:01:19,930
+I built a reporting pipeline that keeps each
+address and pay change,
+
+25
+00:01:19,930 --> 00:01:23,820
+so HR can rerun any month using the right
+records.
+
+26
+00:01:24,140 --> 00:01:27,240
+My report uses the address on the first of
+each month.
+
+27
+00:01:27,240 --> 00:01:30,820
+That keeps August at fifty-three dollars and
+fifty cents.
+
+28
+00:01:31,140 --> 00:01:34,200
+I also fixed sixteen false affordability
+flags.
+
+29
+00:01:34,200 --> 00:01:37,820
+A separate calculation matched every row in
+the report.
+
+30
+00:01:38,140 --> 00:01:41,950
+In the sample data, half the people who chose
+a plan
+
+31
+00:01:41,950 --> 00:01:44,820
+picked one of the suggested options.
+
+32
+00:01:45,140 --> 00:01:48,720
+I built six dashboards in Grafana. In this
+local snapshot,
+
+33
+00:01:48,720 --> 00:01:51,820
+all nine workflow runs succeeded. None failed.
+
+34
+00:01:52,140 --> 00:01:55,640
+Here’s how it works. The first pipeline reads
+changes
+
+35
+00:01:55,640 --> 00:01:59,820
+from the Postgres transaction log and saves
+the original events in MinIO.
+
+36
+00:02:00,140 --> 00:02:03,690
+PySpark turns each change into a dated version
+in Iceberg.
+
+37
+00:02:03,690 --> 00:02:07,820
+When Dennis moves, his old address stays
+available for earlier reports.
+
+38
+00:02:08,140 --> 00:02:11,880
+The second pipeline checks the vendor’s plan
+and price files together.
+
+39
+00:02:11,880 --> 00:02:15,820
+If a delivery is incomplete, the previous
+catalog stays in use.
+
+40
+00:02:16,140 --> 00:02:19,250
+I estimate annual costs for each household
+
+41
+00:02:19,250 --> 00:02:23,820
+and send five ranked plans back to the app.
+That triggers the reporting workflow.
+
+42
+00:02:24,140 --> 00:02:28,250
+Airflow runs the HR update every hour. After
+recommendations change,
+
+43
+00:02:28,250 --> 00:02:31,820
+dbt builds the reports through Trino and
+checks the results.
+
+44
+00:02:32,140 --> 00:02:36,340
+I use Python to generate the Grafana
+dashboards. A read-only account
+
+45
+00:02:36,340 --> 00:02:39,820
+queries job logs and summary tables, keeping
+individual records out of view.
+
+46
+00:02:40,140 --> 00:02:44,360
+The dashboards refresh every minute.
+Prometheus checks the services every fifteen
+seconds,
+
+47
+00:02:44,360 --> 00:02:47,820
+and thirteen alert rules flag problems like
+failed updates.
+
+48
+00:02:48,140 --> 00:02:50,410
+When I run the August report again,
+
+49
+00:02:50,410 --> 00:02:53,250
+I can trace the result back to the address,
+
+50
+00:02:53,250 --> 00:02:55,780
+price, and allowance that applied then.

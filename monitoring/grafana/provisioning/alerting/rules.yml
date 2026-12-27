@@ -1,0 +1,432 @@
+# Thirteen alerts, in words anybody understands. What to do when one fires: docs/runbook.md
+#
+# Every rule works the same way: A asks a question, B takes the latest answer, C compares it with a limit.
+# The first rule writes that out; the others refer to it.
+#
+# "execErrState: KeepLast": when a question gets no answer, the alert stays as it was. With "Error" Grafana would send
+# "DatasourceError" without a word about what is wrong, and would report an alert as solved that is still true.
+# The rule "We can't check everything" is the one that tells us about missing answers.
+# No dollar sign in here: Grafana would read it as a variable.
+apiVersion: 1
+groups:
+  - orgId: 1
+    name: Updates
+    folder: ICHRA Affordability Tracker
+    interval: 1m
+    rules:
+      - uid: pipeline-failed
+        title: An update failed
+        condition: C
+        for: 0s
+        noDataState: OK
+        execErrState: KeepLast
+        labels: { severity: critical }
+        annotations:
+          summary: "{{ .Labels.what }}: the last run failed. {{ .Labels.effect }}"
+          description: The list "What went wrong" says why. The alert ends with the next good run.
+          __dashboardUid__: updates
+          __panelId__: "10"  # What went wrong
+        data:
+          - refId: A
+            relativeTimeRange: &recent { from: 600, to: 0 }
+            datasourceUid: platform-db
+            model:
+              refId: A
+              format: time_series
+              rawQuery: true
+              editorMode: code
+              rawSql: >-
+                SELECT now() AS time, coalesce(l.label, pipeline) AS what, (status = 'failed')::int AS failed,
+                  CASE pipeline WHEN 'iceberg_maintenance' THEN 'The data is fine, but old copies stay and take up room.'
+                    WHEN 'data_quality' THEN 'So nobody knows whether our copy is still right.'
+                    ELSE 'People keep seeing the data from before.' END AS effect
+                FROM (SELECT DISTINCT ON (pipeline) pipeline, status FROM ops.job_run
+                      WHERE layer = 'dag' AND finished_at IS NOT NULL ORDER BY pipeline, id DESC) latest
+                LEFT JOIN ops.label l ON l.kind = 'pipeline' AND l.name = pipeline
+          - &latest
+            refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - &more_than_none
+            refId: C
+            datasourceUid: __expr__
+            model: { refId: C, type: threshold, expression: B, conditions: [{ evaluator: { type: gt, params: [0] } }] }
+
+      - uid: data-is-stale
+        title: Data is getting old
+        condition: C
+        for: 15m  # after the laptop wakes up, the missed update needs a few minutes
+        noDataState: Alerting
+        execErrState: KeepLast
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ .Labels.what }} should have been updated by now."
+          description: "HR data may be 2 hours old, everything else 26 hours. Is the update switched off in Airflow, or waiting for another one?"
+          __dashboardUid__: overview
+          __panelId__: "8"  # Is everything up to date?
+        data:
+          - refId: A
+            relativeTimeRange: *recent
+            datasourceUid: platform-db
+            model:
+              refId: A
+              format: time_series
+              rawQuery: true
+              editorMode: code
+              # Until the first load is finished there is nothing that could be old.
+              rawSql: >-
+                SELECT now() AS time, l.label AS what,
+                  coalesce((SELECT (now() - greatest(s.updated_at, max(r.finished_at)) > d.allowed)::int
+                            FROM ops.platform_state s LEFT JOIN ops.job_run r
+                              ON r.layer = 'dag' AND r.pipeline = d.pipeline AND r.status = 'success'
+                            WHERE s.name = 'history_loaded' GROUP BY s.updated_at), 0) AS too_old
+                FROM (VALUES ('hr_history', interval '2 hours'), ('plan_feed', interval '26 hours'), ('recommendations', interval '26 hours'),
+                             ('dbt_reports', interval '26 hours'), ('data_quality', interval '26 hours')) AS d (pipeline, allowed)
+                JOIN ops.label l ON l.kind = 'pipeline' AND l.name = d.pipeline
+          - *latest
+          - *more_than_none
+
+  - orgId: 1
+    name: HR system
+    folder: ICHRA Affordability Tracker
+    interval: 30s
+    rules:
+      - uid: capture-stopped
+        title: HR changes are not coming in
+        condition: C
+        for: 2m  # after the laptop wakes up, the service needs a moment
+        noDataState: Alerting
+        execErrState: KeepLast
+        labels: { severity: critical }
+        annotations:
+          summary: The service that copies changes from the HR system has been silent for 5 minutes.
+          description: "Nothing is lost: it continues where it stopped. Look at its log with: .\\run.cmd logs capture"
+          __dashboardUid__: updates
+          __panelId__: "2"  # Last sign of life
+        data:
+          - refId: A
+            relativeTimeRange: *recent
+            datasourceUid: platform-db
+            model:
+              refId: A
+              format: time_series
+              rawQuery: true
+              editorMode: code
+              rawSql: >-
+                SELECT now() AS time, coalesce((SELECT EXTRACT(EPOCH FROM now() - greatest(s.updated_at, max(c.heartbeat_at)))
+                  FROM ops.platform_state s LEFT JOIN ops.capture_status c ON true
+                  WHERE s.name = 'source_loaded' GROUP BY s.updated_at), 0) AS seconds_silent
+          - *latest
+          - refId: C
+            datasourceUid: __expr__
+            model: { refId: C, type: threshold, expression: B, conditions: [{ evaluator: { type: gt, params: [300] } }] }
+
+      - uid: change-log-piling-up
+        title: The HR database is filling up
+        condition: C
+        for: 5m
+        noDataState: OK  # before the first load nobody reads the changes yet, so there is no figure
+        execErrState: KeepLast
+        labels: { severity: critical }
+        annotations:
+          summary: The HR database keeps more than 500 MB of changes that we haven't copied yet.
+          description: "At 5 GB it throws the oldest ones away to protect itself. Then we have to copy everything again: docs/runbook.md, Resync. Is the copying service running?"
+          __dashboardUid__: system
+          __panelId__: "9"  # Changes the HR system keeps for us
+        data:
+          - refId: A
+            relativeTimeRange: *recent
+            datasourceUid: measurements
+            model:
+              refId: A
+              instant: true
+              range: false
+              expr: max(pg_replication_slots_pg_wal_lsn_diff)
+          - *latest
+          - refId: C
+            datasourceUid: __expr__
+            model: { refId: C, type: threshold, expression: B, conditions: [{ evaluator: { type: gt, params: [500000000] } }] }
+
+  - orgId: 1
+    name: Accuracy
+    folder: ICHRA Affordability Tracker
+    interval: 1m
+    rules:
+      - uid: history-is-broken
+        title: There is a mistake in the history
+        condition: C
+        for: 0s
+        noDataState: OK
+        execErrState: KeepLast
+        labels: { severity: critical }
+        annotations:
+          summary: "{{ .Labels.what }}: some records have two true versions at once, or a time without any."
+          description: "Reports may be wrong too. Rebuild the history from the raw copy: docs/runbook.md, table silver.{{ .Labels.table_name }}."
+          __dashboardUid__: accuracy
+          __panelId__: "8"  # What we check
+        data:
+          - refId: A
+            relativeTimeRange: *recent
+            datasourceUid: platform-db
+            model:
+              refId: A
+              format: time_series
+              rawQuery: true
+              editorMode: code
+              rawSql: >-
+                SELECT now() AS time, coalesce(l.label, table_name) AS what, table_name, failed_count::float AS broken
+                FROM (SELECT DISTINCT ON (table_name) * FROM ops.data_check WHERE check_name = 'scd2_valid' ORDER BY table_name, id DESC) c
+                LEFT JOIN ops.label l ON l.kind = 'table' AND l.name = table_name
+          - *latest
+          - *more_than_none
+
+      - uid: data-differs
+        title: Our numbers are not right
+        condition: C
+        for: 0s
+        noDataState: OK
+        execErrState: KeepLast
+        labels: { severity: critical }
+        annotations:
+          summary: "{{ .Labels.what }}: this is no longer true: \"{{ .Labels.promise }}\"."
+          description: "Follow the steps for {{ .Labels.check_name }} in docs/runbook.md, or use the skill reconcile-mismatch."
+          __dashboardUid__: accuracy
+          __panelId__: "6"  # Does our copy equal the HR system?
+        data:
+          - refId: A
+            relativeTimeRange: *recent
+            datasourceUid: platform-db
+            model:
+              refId: A
+              format: time_series
+              rawQuery: true
+              editorMode: code
+              rawSql: >-
+                SELECT now() AS time, coalesce(t.label, table_name) AS what, coalesce(c.label, check_name) AS promise, check_name, (NOT passed)::int AS failed
+                FROM (SELECT DISTINCT ON (check_name, table_name) * FROM ops.data_check WHERE check_name NOT IN ('scd2_valid', 'known_columns')
+                      ORDER BY check_name, table_name, id DESC) latest
+                LEFT JOIN ops.label t ON t.kind = 'table' AND t.name = table_name
+                LEFT JOIN ops.label c ON c.kind = 'check' AND c.name = check_name
+          - *latest
+          - *more_than_none
+
+      # Not a wrong number, so not part of the alert above.
+      - uid: columns-changed
+        title: A column in the HR database changed
+        condition: C
+        for: 0s
+        noDataState: OK
+        execErrState: KeepLast
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ .Labels.what }}:{{ if .Labels.new_columns }} the HR database has new columns: {{ .Labels.new_columns }}.{{ end }}{{ if .Labels.gone_columns }}{{ if .Labels.new_columns }} It{{ else }} the HR database{{ end }} no longer has: {{ .Labels.gone_columns }}.{{ end }}"
+          description: "The updates go on.{{ if .Labels.coded_columns }} Something in {{ .Labels.coded_columns }} looks like a personal number, so it is stored as a code.{{ end }}{{ if .Labels.new_columns }} Somebody has to look at a new column: is it personal?{{ end }}{{ if .Labels.gone_columns }} A report that uses a missing column shows less and less.{{ end }} What to do: docs/runbook.md, A column in the HR database changed."
+          __dashboardUid__: accuracy
+          __panelId__: "8"  # What we check
+        data:
+          - refId: A
+            relativeTimeRange: *recent
+            datasourceUid: platform-db
+            model:
+              refId: A
+              format: time_series
+              rawQuery: true
+              editorMode: code
+              rawSql: >-
+                SELECT now() AS time, coalesce(l.label, table_name) AS what, (NOT passed)::int AS changed,
+                  coalesce((SELECT string_agg(name, ', ' ORDER BY name) FROM jsonb_object_keys(details -> 'new') AS t (name)), '') AS new_columns,
+                  coalesce((SELECT string_agg(name, ', ' ORDER BY name) FROM jsonb_array_elements_text(details -> 'gone') AS t (name)), '') AS gone_columns,
+                  coalesce((SELECT string_agg(name, ', ' ORDER BY name) FROM jsonb_array_elements_text(details -> 'coded') AS t (name)), '') AS coded_columns
+                FROM (SELECT DISTINCT ON (table_name) * FROM ops.data_check WHERE check_name = 'known_columns' ORDER BY table_name, id DESC) c
+                LEFT JOIN ops.label l ON l.kind = 'table' AND l.name = table_name
+          - *latest
+          - *more_than_none
+
+      - uid: dbt-test-failed
+        title: A report check failed
+        condition: C
+        for: 0s
+        noDataState: OK
+        execErrState: KeepLast
+        labels: { severity: critical }
+        annotations:
+          summary: "Checks that failed in the last build of the reports: {{ .Values.B }}. The reports keep their content from before."
+          description: The page Accuracy lists them, with the number of rows that broke the rule.
+          __dashboardUid__: accuracy
+          __panelId__: "10"  # Report checks that failed
+        data:
+          - refId: A
+            relativeTimeRange: *recent
+            datasourceUid: platform-db
+            model:
+              refId: A
+              format: time_series
+              rawQuery: true
+              editorMode: code
+              rawSql: >-
+                SELECT now() AS time, count(*) FILTER (WHERE status IN ('fail', 'error', 'runtime error'))::float AS failed
+                FROM ops.dbt_result WHERE invocation_id = (SELECT invocation_id FROM ops.dbt_result WHERE resource_type = 'model' ORDER BY id DESC LIMIT 1)
+          - *latest
+          - *more_than_none
+
+      - uid: many-records-refused
+        title: Far more records than usual were refused
+        condition: C
+        for: 0s
+        noDataState: OK
+        execErrState: KeepLast
+        labels: { severity: warning }
+        annotations:
+          summary: >-
+            {{ if eq .Labels.source "recommendations" }}Our ranking couldn't make a list of plans for {{ .Values.B }} enrollments in the last 24 hours, far more than usual.{{ else }}{{ .Labels.what }}: {{ .Values.B }} records were refused in the last 24 hours, far more than usual.{{ end }}
+          description: 'They are left out, so something may be missing on the pages. The list "What we refused, and why" has the reasons. Often the sender writes something in another way than before.'
+          __dashboardUid__: accuracy
+          __panelId__: "9"  # What we refused, and why
+        data:
+          - refId: A
+            relativeTimeRange: *recent
+            datasourceUid: platform-db
+            model:
+              refId: A
+              format: time_series
+              rawQuery: true
+              editorMode: code
+              # Some are refused in every delivery. More than 100, and five times as many as on a usual day, is not normal.
+              rawSql: >-
+                SELECT now() AS time, coalesce(l.label, table_name) AS what, pipeline AS source,
+                  (CASE WHEN today > 100 AND today > 5 * before / days THEN today ELSE 0 END)::float AS refused
+                FROM (SELECT table_name, pipeline,
+                        coalesce(sum(row_count) FILTER (WHERE recorded_at > now() - interval '1 day'), 0) AS today,
+                        coalesce(sum(row_count) FILTER (WHERE recorded_at <= now() - interval '1 day'), 0) AS before,
+                        greatest(EXTRACT(EPOCH FROM now() - min(recorded_at)) / 86400 - 1, 1) AS days
+                      FROM ops.rejected_rows WHERE recorded_at > now() - interval '31 days' GROUP BY table_name, pipeline) r
+                LEFT JOIN ops.label l ON l.kind = 'table' AND l.name = table_name
+          - *latest
+          - *more_than_none
+
+  - orgId: 1
+    name: System
+    folder: ICHRA Affordability Tracker
+    interval: 30s
+    rules:
+      - uid: scheduler-down
+        title: Updates have stopped
+        condition: C
+        for: 3m
+        noDataState: Alerting
+        execErrState: KeepLast
+        labels: { severity: critical }
+        annotations:
+          summary: "Airflow gives no sign of life ({{ .Labels.part }}). Nothing is updated until it is back."
+          description: "Look at its log with: .\\run.cmd logs {{ .Labels.part }}"
+          __dashboardUid__: system
+          __panelId__: "6"  # Services
+        data:
+          - refId: A
+            relativeTimeRange: *recent
+            datasourceUid: measurements
+            model:
+              refId: A
+              instant: true
+              range: false
+              # Two parts have to live: one starts the updates, the other reads which updates there are.
+              expr: >-
+                label_replace(sum(increase(airflow_scheduler_heartbeat[2m])) or vector(0), "part", "airflow-scheduler", "", "")
+                or label_replace(sum(increase(airflow_dag_processor_heartbeat[2m])) or vector(0), "part", "airflow-dag-processor", "", "")
+          - *latest
+          - &less_than_one
+            refId: C
+            datasourceUid: __expr__
+            model: { refId: C, type: threshold, expression: B, conditions: [{ evaluator: { type: lt, params: [1] } }] }
+
+      - uid: service-down
+        title: A service does not answer
+        condition: C
+        for: 2m
+        noDataState: Alerting
+        execErrState: KeepLast
+        labels: { severity: critical }
+        annotations:
+          summary: "{{ if .Labels.job }}{{ .Labels.job }} does not answer.{{ else }}The measurements are missing, so nobody knows which services answer.{{ end }}"
+          description: "See what is running with: .\\run.cmd status"
+          __dashboardUid__: system
+          __panelId__: "6"  # Services
+        data:
+          - refId: A
+            relativeTimeRange: *recent
+            datasourceUid: measurements
+            model:
+              refId: A
+              instant: true
+              range: false
+              # A helper can answer (up) while the database behind it doesn't (pg_up). The worst answer counts.
+              expr: 'min by (job) ({__name__=~"up|pg_up|probe_success", job!="Scheduler"})'
+          - *latest
+          - *less_than_one
+
+      # Asks both sources something that is always true, and reads every table that the rules above read. So the only way
+      # to fire is that there is no answer.
+      - uid: cannot-check
+        title: We can't check everything
+        condition: C
+        for: 2m  # a restart is no reason for an email
+        noDataState: Alerting
+        execErrState: Alerting
+        labels: { severity: critical }
+        annotations:
+          summary: The platform database or the service that collects the measurements gives no answer. Until it does, the other alerts stay as they were, and nobody hears of new problems.
+          description: "Is there an alert about a service too? Start with that one. If not, see what is running with: .\\run.cmd status"
+          __dashboardUid__: system
+          __panelId__: "6"  # Services
+        data:
+          - refId: A
+            relativeTimeRange: *recent
+            datasourceUid: platform-db
+            model:
+              refId: A
+              format: time_series
+              rawQuery: true
+              editorMode: code
+              rawSql: >-
+                SELECT now() AS time, count(*)::float AS tables_read
+                FROM (VALUES (EXISTS (SELECT FROM ops.job_run)), (EXISTS (SELECT FROM ops.platform_state)), (EXISTS (SELECT FROM ops.capture_status)),
+                             (EXISTS (SELECT FROM ops.data_check)), (EXISTS (SELECT FROM ops.dbt_result)), (EXISTS (SELECT FROM ops.rejected_rows)),
+                             (EXISTS (SELECT FROM ops.label))) AS t (has_rows)
+          - refId: M
+            datasourceUid: measurements
+            relativeTimeRange: *recent
+            model: { refId: M, instant: true, range: false, expr: vector(1) }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: classic_conditions  # the one kind that can wait for both answers without a dollar sign
+              conditions:
+                - { type: query, query: { params: [A] }, reducer: { type: last }, evaluator: { type: lt, params: [1] }, operator: { type: and } }
+                - { type: query, query: { params: [M] }, reducer: { type: last }, evaluator: { type: lt, params: [1] }, operator: { type: or } }
+
+      - uid: storage-nearly-full
+        title: The storage is nearly full
+        condition: C
+        for: 5m
+        noDataState: OK  # when the storage doesn't answer, the alert "A service does not answer" says so
+        execErrState: KeepLast
+        labels: { severity: critical }
+        annotations:
+          summary: Less than a tenth of the storage for our files is free.
+          description: "When it is full, no update can finish. Remove what nobody needs from Docker's disk, then start the weekly clean-up in Airflow: dag_iceberg_maintenance."
+          __dashboardUid__: system
+          __panelId__: "3"  # Room for more data
+        data:
+          - refId: A
+            relativeTimeRange: *recent
+            datasourceUid: measurements
+            model:
+              refId: A
+              instant: true
+              range: false
+              expr: min(minio_cluster_capacity_usable_free_bytes) / min(minio_cluster_capacity_usable_total_bytes)
+          - *latest
+          - refId: C
+            datasourceUid: __expr__
+            model: { refId: C, type: threshold, expression: B, conditions: [{ evaluator: { type: lt, params: [0.1] } }] }

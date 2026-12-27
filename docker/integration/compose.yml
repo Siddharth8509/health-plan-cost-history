@@ -1,0 +1,15 @@
+# A second, small and empty platform for the integration tests, next to the real one. See scripts/integration.ps1.
+# It has its own network and volumes and opens no ports, so the two can't touch each other.
+networks:
+  lakehouse: { name: benefits-lakehouse-test }
+
+services:
+  # Names of their own, so that building them for a test doesn't replace what the real platform runs on
+  source-db: { image: "benefits-lakehouse-test/source-db:local", ports: !reset [], restart: "no" }
+  platform-db: { ports: !reset [], restart: "no" }
+  minio: { ports: !reset [], restart: "no", mem_limit: 512m }
+  catalog: { image: "benefits-lakehouse-test/catalog:local", restart: "no" }
+  integration-tests:
+    environment:
+      TEST_PLATFORM: "yes"   # without this the tests refuse to start
+    volumes: ["./docker/integration/restore_check.py:/app/restore_check.py:ro"]   # for scripts/test-restore.ps1

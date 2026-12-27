@@ -1,0 +1,29 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+# The names are shown on the page System and in alerts, so they are words and not container names.
+scrape_configs:
+  - job_name: Scheduler
+    static_configs: [{ targets: ["statsd-exporter:9102"] }]
+  - job_name: Query engine
+    # Trino serves Prometheus metrics itself, but expects a user name.
+    basic_auth: { username: prometheus }
+    static_configs: [{ targets: ["trino:8080"] }]
+  - job_name: File storage
+    metrics_path: /minio/v2/metrics/cluster
+    static_configs: [{ targets: ["minio:9000"] }]
+  - job_name: Platform database
+    static_configs: [{ targets: ["postgres-exporter:9187"] }]
+  - job_name: HR database
+    static_configs: [{ targets: ["source-db-exporter:9187"] }]
+  # These two don't measure themselves. blackbox-exporter opens the address and says in probe_success whether it answered.
+  - job_name: Table list
+    metrics_path: /probe
+    params: { module: [answers], target: ["http://catalog:8181/v1/config"] }
+    static_configs: [{ targets: ["blackbox-exporter:9115"] }]
+  - job_name: Schedule website
+    metrics_path: /probe
+    params: { module: [answers], target: ["http://airflow-api:8080/api/v2/version"] }
+    static_configs: [{ targets: ["blackbox-exporter:9115"] }]
+  - job_name: Measurements
+    static_configs: [{ targets: ["localhost:9090"] }]

@@ -1,0 +1,4 @@
+risk_tolerance,premium,yearly_cost,bad_year,coverage
+LOW,0.10,0.35,0.35,0.20
+MEDIUM,0.20,0.45,0.20,0.15
+HIGH,0.35,0.45,0.10,0.10

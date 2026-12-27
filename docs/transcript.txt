@@ -1,0 +1,51 @@
+ICHRA Affordability Tracker | Siddharth Roy | 02:56
+
+00:00  ICHRA, the silver benchmark and results
+
+00:00  If an employee moves today, should last month’s health plan cost change?
+
+00:06  Imagine running stores across several states. A plan that covers your team’s doctors in one town might leave them out in another.
+
+00:14  With an ICHRA, each employee picks a health plan. The employer pays them back for eligible costs, up to a limit.
+
+00:22  A premium keeps the policy active. A copay is what you might pay at a visit. This report looks at premiums.
+
+00:30  For each month, I find the lowest cost silver plan for the employee alone. Its price is a benchmark, whatever plan they choose.
+
+00:38  Even if someone covers a family, I subtract the allowance for that employee alone. That gives me their share of the benchmark.
+
+00:46  I compare that share with a limit based on pay. If a price is missing, I flag it for review.
+
+00:54  Take Dennis, a fictional employee in Georgia. On August seventh, he moved from DeKalb to Cherokee County.
+
+01:02  His allowance stayed the same. But his share rose by just over fifty-five dollars in September.
+
+01:09  The problem is, the app only shows his latest address. Using that for August would overstate his cost.
+
+01:16  I built a reporting pipeline that keeps each address and pay change, so HR can rerun any month using the right records.
+
+01:24  My report uses the address on the first of each month. That keeps August at fifty-three dollars and fifty cents.
+
+01:31  I also fixed sixteen false affordability flags. A separate calculation matched every row in the report.
+
+01:38  In the sample data, half the people who chose a plan picked one of the suggested options.
+
+01:45  I built six dashboards in Grafana. In this local snapshot, all nine workflow runs succeeded. None failed.
+
+01:52  How the pipelines and dashboards work
+
+01:52  Here’s how it works. The first pipeline reads changes from the Postgres transaction log and saves the original events in MinIO.
+
+02:00  PySpark turns each change into a dated version in Iceberg. When Dennis moves, his old address stays available for earlier reports.
+
+02:08  The second pipeline checks the vendor’s plan and price files together. If a delivery is incomplete, the previous catalog stays in use.
+
+02:16  I estimate annual costs for each household and send five ranked plans back to the app. That triggers the reporting workflow.
+
+02:24  Airflow runs the HR update every hour. After recommendations change, dbt builds the reports through Trino and checks the results.
+
+02:32  I use Python to generate the Grafana dashboards. A read-only account queries job logs and summary tables, keeping individual records out of view.
+
+02:40  The dashboards refresh every minute. Prometheus checks the services every fifteen seconds, and thirteen alert rules flag problems like failed updates.
+
+02:48  When I run the August report again, I can trace the result back to the address, price, and allowance that applied then.

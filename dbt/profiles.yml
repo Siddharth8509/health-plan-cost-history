@@ -1,0 +1,13 @@
+benefits_lakehouse:
+  target: laptop
+  outputs:
+    laptop:
+      type: trino
+      method: none
+      user: dbt
+      host: "{{ env_var('TRINO_HOST', 'localhost') }}"
+      port: "{{ env_var('TRINO_PORT', '8085') | int }}"
+      database: lakehouse
+      schema: reports_build   # after all tests passed, src/utils/dbt_runner.py copies the reports to "reports"
+      threads: 4
+      http_scheme: http

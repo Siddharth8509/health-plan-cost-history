@@ -1,0 +1,8 @@
+# A small, fast data set for the integration tests.
+seed: 7
+end_date: 2026-12-15
+states: [AZ, TX]
+zip_counties_per_state: 14
+plans_per_state_year: 24
+employers: 6
+employees: 90

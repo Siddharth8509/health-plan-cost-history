@@ -1,0 +1,519 @@
+# The whole platform. Start it with run.cmd, which also creates the passwords.
+# Every port is reachable from this laptop only.
+name: benefits-lakehouse
+
+x-restart: &restart
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "3" }
+
+# Which code an image has. run.cmd fills it in, and the run log keeps it with every number. Only for the images that make
+# numbers: with another image Compose starts a service again, and the databases have no reason for that.
+x-version: &version { CODE_VERSION: "${CODE_VERSION:-unknown}" }
+
+# What capture needs, and no password that it doesn't use
+x-capture-settings: &capture-settings
+  S3_ENDPOINT: http://minio:9000
+  S3_REGION: us-east-1
+  AWS_ACCESS_KEY_ID: lakehouse
+  AWS_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD}
+  LANDING_BUCKET: landing
+  SOURCE_DB_HOST: source-db
+  SOURCE_DB_PORT: "5432"
+  SOURCE_DB_NAME: hr_app
+  CAPTURE_DB_PASSWORD: ${CAPTURE_DB_PASSWORD}
+  OPS_DB_HOST: platform-db
+  OPS_DB_PORT: "5432"
+  OPS_DB_PASSWORD: ${OPS_DB_PASSWORD}
+  PII_HASH_KEY: ${PII_HASH_KEY}
+
+# Settings for the jobs. Airflow hands each job only the ones it needs (src/dags/helpers/jobs.py). No job looks up where it runs.
+x-job-settings: &job-settings
+  <<: *capture-settings
+  AWS_REGION: us-east-1
+  WAREHOUSE_BUCKET: lakehouse
+  CATALOG_URI: http://catalog:8181
+  PUBLISHER_DB_PASSWORD: ${PUBLISHER_DB_PASSWORD}
+  TRINO_HOST: trino
+  TRINO_PORT: "8080"
+
+x-airflow: &airflow
+  <<: *restart
+  image: benefits-lakehouse/airflow:local
+  # Airflow looks up the address of statsd-exporter once. If that fails, it sends no measurements until its next start, and
+  # "Updates have stopped" would be a false alarm. After a restart of Docker everything starts at once, so it waits a moment.
+  entrypoint:
+    - /usr/bin/dumb-init
+    - --
+    - bash
+    - -c
+    - 'for try in $$(seq 60); do getent hosts statsd-exporter && break; sleep 1; done; exec /entrypoint "$$@"'
+    - airflow
+  environment: &airflow-env
+    <<: *job-settings
+    AIRFLOW__CORE__EXECUTOR: LocalExecutor
+    AIRFLOW__CORE__PARALLELISM: "6"
+    AIRFLOW__CORE__MAX_ACTIVE_RUNS_PER_DAG: "1"
+    AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+    AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "false"
+    AIRFLOW__CORE__DEFAULT_TIMEZONE: utc
+    AIRFLOW__CORE__FERNET_KEY: ${AIRFLOW_FERNET_KEY}
+    AIRFLOW__CORE__EXECUTION_API_SERVER_URL: http://airflow-api:8080/execution/
+    AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_USERS: admin:admin
+    AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_PASSWORDS_FILE: /opt/airflow/auth/passwords.json
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:${AIRFLOW_DB_PASSWORD}@platform-db:5432/airflow
+    AIRFLOW__API__SECRET_KEY: ${AIRFLOW_SECRET_KEY}
+    AIRFLOW__API__WORKERS: "1"
+    AIRFLOW__API_AUTH__JWT_SECRET: ${AIRFLOW_JWT_SECRET}
+    AIRFLOW__DAG_PROCESSOR__MIN_FILE_PROCESS_INTERVAL: "60"
+    AIRFLOW__DAG_PROCESSOR__PARSING_PROCESSES: "1"
+    AIRFLOW__METRICS__STATSD_ON: "true"
+    AIRFLOW__METRICS__STATSD_HOST: statsd-exporter
+    AIRFLOW__METRICS__STATSD_PORT: "9125"
+    AIRFLOW__METRICS__STATSD_PREFIX: airflow
+    AIRFLOW__LOGGING__LOGGING_LEVEL: INFO
+    DOCKER_HOST: tcp://docker-proxy:2375
+    JOB_NETWORK: benefits-lakehouse
+    AIRFLOW_ADMIN_PASSWORD: ${AIRFLOW_ADMIN_PASSWORD}
+  volumes:
+    - airflow-logs:/opt/airflow/logs
+    - airflow-auth:/opt/airflow/auth
+  networks: [lakehouse]
+
+services:
+  # ------------------------------------------------------------------ sources and storage
+  source-db:
+    <<: *restart
+    image: benefits-lakehouse/source-db:local
+    build: { context: ., dockerfile: docker/source-db/Dockerfile }
+    command:
+      - postgres
+      - -c
+      - wal_level=logical
+      - -c
+      - max_replication_slots=4
+      - -c
+      - max_wal_senders=4
+      # Keep at most 5 GB of unread changes if capture is down. Grafana warns at 500 MB.
+      - -c
+      - max_slot_wal_keep_size=5GB
+      - -c
+      - shared_buffers=128MB
+      # Postgres only runs approved change-log plugins. Only the "capture" login may use this one.
+      - -c
+      - output_plugin_libraries=pgoutput,wal2json
+      - -c
+      - timezone=UTC
+    environment:
+      POSTGRES_USER: hr_admin
+      POSTGRES_PASSWORD: ${SOURCE_DB_PASSWORD}
+      POSTGRES_DB: hr_app
+      CAPTURE_DB_PASSWORD: ${CAPTURE_DB_PASSWORD}
+      PUBLISHER_DB_PASSWORD: ${PUBLISHER_DB_PASSWORD}
+      READER_DB_PASSWORD: ${READER_DB_PASSWORD}
+    ports: ["127.0.0.1:5433:5432"]
+    volumes: [source-db:/var/lib/postgresql/data]
+    networks: [lakehouse]
+    mem_limit: 512m
+    # -h: while Postgres is being set up it already answers on its socket, but not yet on the network.
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U hr_admin -d hr_app"], interval: 5s, retries: 20 }
+
+  platform-db:
+    <<: *restart
+    image: postgres:16.16-bookworm
+    command: ["postgres", "-c", "shared_buffers=128MB", "-c", "max_connections=120", "-c", "timezone=UTC"]
+    environment:
+      POSTGRES_USER: platform_admin
+      POSTGRES_PASSWORD: ${PLATFORM_DB_PASSWORD}
+      POSTGRES_DB: postgres
+      AIRFLOW_DB_PASSWORD: ${AIRFLOW_DB_PASSWORD}
+      CATALOG_DB_PASSWORD: ${CATALOG_DB_PASSWORD}
+      OPS_DB_PASSWORD: ${OPS_DB_PASSWORD}
+      READER_DB_PASSWORD: ${READER_DB_PASSWORD}
+    ports: ["127.0.0.1:5434:5432"]
+    volumes:
+      - platform-db:/var/lib/postgresql/data
+      - ./docker/platform-db/10-databases.sh:/docker-entrypoint-initdb.d/10-databases.sh:ro
+      - ./docker/platform-db/sql:/docker-entrypoint-initdb.d/sql:ro
+    networks: [lakehouse]
+    mem_limit: 512m
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U platform_admin -d ops"], interval: 5s, retries: 20 }
+
+  minio:
+    <<: *restart
+    # Official MinIO images left Docker Hub; this is the last archived build.
+    image: bitnamilegacy/minio:2025.7.23-debian-12-r5
+    environment:
+      MINIO_ROOT_USER: lakehouse
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+      MINIO_DEFAULT_BUCKETS: landing,lakehouse
+      MINIO_PROMETHEUS_AUTH_TYPE: public
+      GOMEMLIMIT: 640MiB
+    ports: ["127.0.0.1:9000:9000", "127.0.0.1:9001:9001"]
+    volumes: [minio:/bitnami/minio/data]
+    networks: [lakehouse]
+    mem_limit: 768m
+    healthcheck: { test: ["CMD-SHELL", "curl -fs http://localhost:9000/minio/health/live"], interval: 5s, retries: 20 }
+
+  catalog:
+    <<: *restart
+    image: benefits-lakehouse/catalog:local
+    build: { context: ., dockerfile: docker/catalog/Dockerfile }
+    environment:
+      CATALOG_URI: jdbc:postgresql://platform-db:5432/iceberg_catalog
+      CATALOG_JDBC_USER: catalog
+      CATALOG_JDBC_PASSWORD: ${CATALOG_DB_PASSWORD}
+      CATALOG_JDBC_SCHEMA__VERSION: V1          # needed for the views dbt creates
+      CATALOG_WAREHOUSE: s3://lakehouse/warehouse
+      CATALOG_IO__IMPL: org.apache.iceberg.aws.s3.S3FileIO
+      CATALOG_S3_ENDPOINT: http://minio:9000
+      CATALOG_S3_PATH__STYLE__ACCESS: "true"
+      AWS_REGION: us-east-1
+      AWS_ACCESS_KEY_ID: lakehouse
+      AWS_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD}
+    depends_on:
+      platform-db: { condition: service_healthy }
+      minio: { condition: service_healthy }
+    networks: [lakehouse]
+    mem_limit: 512m
+    healthcheck: { test: ["CMD-SHELL", "curl -fs http://localhost:8181/v1/config"], interval: 5s, retries: 30 }
+
+  trino:
+    <<: *restart
+    image: trinodb/trino:484
+    environment:
+      # Without this, the memory allocator keeps about 1 GB that Trino has already given back.
+      MALLOC_ARENA_MAX: "2"
+      S3_ACCESS_KEY: lakehouse
+      S3_SECRET_KEY: ${MINIO_ROOT_PASSWORD}
+      READER_DB_PASSWORD: ${READER_DB_PASSWORD}
+    ports: ["127.0.0.1:8085:8080"]
+    volumes: ["./config/trino:/etc/trino:ro"]
+    depends_on:
+      catalog: { condition: service_healthy }
+    networks: [lakehouse]
+    mem_limit: 3328m   # 1.8 GB for Java objects (config/trino/jvm.config); 2.9 GB in all when it is busy
+    healthcheck: { test: ["CMD", "/usr/lib/trino/bin/health-check"], interval: 10s, retries: 30, start_period: 20s }
+
+  # ------------------------------------------------------------------ change capture
+  capture:
+    <<: *restart
+    image: benefits-lakehouse/tools:local
+    build: { context: ., dockerfile: docker/tools/Dockerfile, args: *version }
+    command: ["src.sources.hr.capture.service"]
+    environment: *capture-settings
+    depends_on:
+      source-db: { condition: service_healthy }
+      platform-db: { condition: service_healthy }
+      minio: { condition: service_healthy }
+    networks: [lakehouse]
+    mem_limit: 256m
+    healthcheck: { test: ["CMD", "python", "/app/capture_health.py"], interval: 30s, timeout: 20s, retries: 4 }
+
+  # ------------------------------------------------------------------ orchestration
+  docker-proxy:
+    <<: *restart
+    # Airflow starts and removes its job containers through this. Whoever can do that can also start one that reads the
+    # whole computer. So only the scheduler can reach it: the network "docker" has these two in it, and no way out.
+    image: tecnativa/docker-socket-proxy:v0.4.2
+    environment: { CONTAINERS: 1, IMAGES: 1, POST: 1, VERSION: 1 }
+    volumes: ["/var/run/docker.sock:/var/run/docker.sock:ro"]
+    networks: [docker]
+    mem_limit: 64m
+    healthcheck: { test: ["CMD", "wget", "-qO/dev/null", "http://localhost:2375/version"], interval: 10s, retries: 6 }
+
+  airflow-init:
+    <<: *airflow
+    restart: "no"
+    user: "0:0"
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - |
+        set -e
+        mkdir -p /opt/airflow/auth /opt/airflow/logs
+        printf '{"admin": "%s"}' "$$AIRFLOW_ADMIN_PASSWORD" > /opt/airflow/auth/passwords.json
+        chown -R 50000:0 /opt/airflow/auth /opt/airflow/logs
+        su airflow -s /bin/bash -c "airflow db migrate && airflow pools set spark 1 'One heavy job at a time'"
+    depends_on:
+      platform-db: { condition: service_healthy }
+    mem_limit: 1g
+
+  airflow-api:
+    <<: *airflow
+    command: ["api-server"]
+    ports: ["127.0.0.1:8080:8080"]
+    depends_on:
+      airflow-init: { condition: service_completed_successfully }
+    mem_limit: 768m
+    healthcheck: { test: ["CMD-SHELL", "curl -fs http://localhost:8080/api/v2/version"], interval: 10s, retries: 30, start_period: 30s }
+
+  airflow-scheduler:
+    <<: *airflow
+    build: { context: ., dockerfile: docker/airflow/Dockerfile, target: airflow, args: *version }   # for all four Airflow services
+    command: ["scheduler"]
+    networks: [lakehouse, docker]
+    depends_on:
+      airflow-api: { condition: service_healthy }
+      docker-proxy: { condition: service_started }
+      statsd-exporter: { condition: service_started, restart: true }   # a new exporter has a new address
+    mem_limit: 1280m
+    # The website knows when the scheduler and the reader of the DAGs last gave a sign. Asking it takes a few milliseconds;
+    # "airflow jobs check" starts the whole of Airflow for that. Half a minute after a start, an older sign doesn't count.
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://airflow-api:8080/api/v2/monitor/health | grep -q '\"scheduler\":{\"status\":\"healthy\"'"]
+      interval: 30s
+      retries: 4
+
+  airflow-dag-processor:
+    <<: *airflow
+    command: ["dag-processor"]
+    depends_on:
+      airflow-api: { condition: service_healthy }
+      statsd-exporter: { condition: service_started, restart: true }
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://airflow-api:8080/api/v2/monitor/health | grep -q '\"dag_processor\":{\"status\":\"healthy\"'"]
+      interval: 30s
+      retries: 4
+
+  # ------------------------------------------------------------------ monitoring
+  statsd-exporter:
+    <<: *restart
+    image: prom/statsd-exporter:v0.31.0
+    command: ["--statsd.mapping-config=/etc/statsd/mapping.yml"]
+    volumes: ["./monitoring/prometheus/statsd-mapping.yml:/etc/statsd/mapping.yml:ro"]
+    networks: [lakehouse]
+    mem_limit: 64m
+    healthcheck: { test: ["CMD", "wget", "-qO/dev/null", "http://localhost:9102/-/healthy"], interval: 10s, retries: 6 }
+
+  postgres-exporter:
+    <<: *restart
+    image: prometheuscommunity/postgres-exporter:v0.21.1
+    environment:
+      DATA_SOURCE_URI: platform-db:5432/ops?sslmode=disable
+      DATA_SOURCE_USER: reader
+      DATA_SOURCE_PASS: ${READER_DB_PASSWORD}
+    depends_on:
+      platform-db: { condition: service_healthy }
+    networks: [lakehouse]
+    mem_limit: 64m
+    healthcheck: { test: ["CMD", "wget", "-qO/dev/null", "http://localhost:9187/"], interval: 10s, retries: 6 }
+
+  # Sees how much change log is waiting in the HR database, also when the capture service is dead.
+  source-db-exporter:
+    <<: *restart
+    image: prometheuscommunity/postgres-exporter:v0.21.1
+    command: ["--no-collector.stat_user_tables", "--no-collector.statio_user_tables"]
+    environment:
+      DATA_SOURCE_URI: source-db:5432/hr_app?sslmode=disable
+      DATA_SOURCE_USER: monitor
+      DATA_SOURCE_PASS: ${READER_DB_PASSWORD}
+    depends_on:
+      source-db: { condition: service_healthy }
+    networks: [lakehouse]
+    mem_limit: 64m
+    healthcheck: { test: ["CMD", "wget", "-qO/dev/null", "http://localhost:9187/"], interval: 10s, retries: 6 }
+
+  # Asks the list of tables and the Airflow website whether they answer. They have no measurements of their own.
+  blackbox-exporter:
+    <<: *restart
+    image: prom/blackbox-exporter:v0.30.0
+    volumes: ["./monitoring/prometheus/blackbox.yml:/etc/blackbox_exporter/config.yml:ro"]
+    networks: [lakehouse]
+    mem_limit: 64m
+    healthcheck: { test: ["CMD", "wget", "-qO/dev/null", "http://localhost:9115/-/healthy"], interval: 10s, retries: 6 }
+
+  # A mailbox that never sends anything on. Alerts arrive here as emails: http://localhost:8025
+  mail:
+    <<: *restart
+    image: axllent/mailpit:v1.35.1
+    environment: { MP_MAX_MESSAGES: 500, MP_DISABLE_VERSION_CHECK: "true" }
+    ports: ["127.0.0.1:8025:8025"]
+    networks: [lakehouse]
+    mem_limit: 64m
+
+  prometheus:
+    <<: *restart
+    image: prom/prometheus:v3.17.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=30d
+      - --storage.tsdb.retention.size=2GB
+    ports: ["127.0.0.1:9090:9090"]
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus:/prometheus
+    networks: [lakehouse]
+    mem_limit: 384m
+    healthcheck: { test: ["CMD", "wget", "-qO/dev/null", "http://localhost:9090/-/healthy"], interval: 10s, retries: 6 }
+
+  grafana:
+    <<: *restart
+    image: benefits-lakehouse/grafana:local
+    build: { context: ., dockerfile: docker/grafana/Dockerfile }
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD}
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"   # the image has everything it needs; download nothing at the start
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      # Grafana starts a program for every kind of database it knows. We have two: PostgreSQL and Prometheus. The others
+      # took half of its memory.
+      GF_PLUGINS_DISABLE_PLUGINS: >-
+        cloudwatch,elasticsearch,grafana-azure-monitor-datasource,grafana-pyroscope-datasource,influxdb,jaeger,loki,mssql,mysql,opentsdb,stackdriver,tempo,zipkin
+      GF_USERS_DEFAULT_THEME: light
+      GF_SERVER_ROOT_URL: http://localhost:3000
+      GF_SMTP_ENABLED: "true"
+      GF_SMTP_HOST: mail:1025
+      GF_SMTP_FROM_ADDRESS: alerts@lakehouse.example
+      GF_SMTP_FROM_NAME: ICHRA Affordability Tracker
+      GF_USERS_HOME_PAGE: /d/overview?kiosk   # "kiosk": without Grafana's menu, with the project's own
+      READER_DB_PASSWORD: ${READER_DB_PASSWORD}
+    ports: ["127.0.0.1:3000:3000"]
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana:/var/lib/grafana
+    depends_on:
+      platform-db: { condition: service_healthy }
+    networks: [lakehouse]
+    mem_limit: 512m
+    healthcheck: { test: ["CMD-SHELL", "curl -fs http://localhost:3000/api/health"], interval: 10s, retries: 30 }
+
+  # ------------------------------------------------------------------ images only: Airflow starts these per task
+  spark-job:
+    image: benefits-lakehouse/spark:local
+    build: { context: ., dockerfile: docker/spark/Dockerfile, target: job, args: *version }
+    profiles: ["jobs"]
+    environment: *job-settings
+    networks: [lakehouse]
+    mem_limit: 5g
+
+  dbt-job:
+    image: benefits-lakehouse/dbt:local
+    build: { context: ., dockerfile: docker/dbt/Dockerfile, args: *version }
+    profiles: ["jobs"]
+    environment: *job-settings
+    networks: [lakehouse]
+    mem_limit: 768m
+
+  # To try a change: the models from this folder, built and tested in the schema reports_dev. It is dbt alone, without our
+  # dbt_runner. So nothing is published, no alert goes off, and the snapshot, which can't be built again, stays as it is.
+  dbt-dev:
+    image: benefits-lakehouse/dbt:local
+    profiles: ["dev"]
+    entrypoint: ["dbt"]
+    environment:
+      TRINO_HOST: trino
+      TRINO_PORT: 8080
+      DBT_PROFILES_DIR: /app/dev
+      DBT_EXCLUDE_RESOURCE_TYPES: snapshot
+      DBT_INDIRECT_SELECTION: buildable   # no tests that also need a model which wasn't built
+    volumes:   # one by one, because the folder dbt/ as a whole would hide the dbt packages in the image
+      - ./docker/dbt/dev:/app/dev:ro
+      - ./dbt/dbt_project.yml:/app/dbt/dbt_project.yml:ro
+      - ./dbt/models:/app/dbt/models:ro
+      - ./dbt/macros:/app/dbt/macros:ro
+      - ./dbt/seeds:/app/dbt/seeds:ro
+      - ./dbt/snapshots:/app/dbt/snapshots:ro
+      - ./dbt/tests:/app/dbt/tests:ro
+    networks: [lakehouse]
+    mem_limit: 768m
+
+  tools-job:
+    image: benefits-lakehouse/tools:local
+    build: { context: ., dockerfile: docker/tools/Dockerfile, args: *version }
+    profiles: ["jobs"]
+    environment:
+      <<: *job-settings
+      SOURCE_DB_ADMIN_PASSWORD: ${SOURCE_DB_PASSWORD}
+      GRAFANA_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD}
+    volumes: ["./data:/app/data"]
+    networks: [lakehouse]
+    mem_limit: 3g
+
+  # Tests and code checks. It sees the source folders, never .env.
+  dev:
+    image: benefits-lakehouse/dev:local
+    build: { context: ., dockerfile: docker/spark/Dockerfile, target: dev }
+    profiles: ["dev"]
+    network_mode: none
+    environment: { SPARK_LOCAL_IP: 127.0.0.1 }   # no network, so no name to look up
+    volumes:
+      - ./pyproject.toml:/app/pyproject.toml:ro
+      - ./src:/app/src
+      - ./tools:/app/tools
+      - ./tests:/app/tests
+      - ./config:/app/config:ro
+      - ./scripts:/app/scripts:ro
+      - ./monitoring:/app/monitoring
+      - ./dbt:/app/dbt:ro
+      - ./docs:/app/docs
+      - ./docker:/app/docker:ro
+    mem_limit: 4g
+
+  # The integration tests. Only scripts/integration.ps1 starts this, on a small platform of its own.
+  integration-tests:
+    image: benefits-lakehouse/dev:local
+    profiles: ["integration"]
+    environment:
+      <<: *job-settings
+      SOURCE_DB_ADMIN_PASSWORD: ${SOURCE_DB_PASSWORD}
+      SPARK_LOCAL_IP: 127.0.0.1
+      MALLOC_ARENA_MAX: "2"   # as for trino: all jobs of the test share one Java, which kept 1 GB that nobody used
+      # The jobs keep their own settings, except for what only costs time when a table has 100 rows.
+      PYSPARK_SUBMIT_ARGS: >-
+        --conf spark.sql.shuffle.partitions=2 --conf spark.sql.codegen.wholeStage=false
+        --conf "spark.driver.extraJavaOptions=-Duser.timezone=UTC -XX:TieredStopAtLevel=1 -XX:ReservedCodeCacheSize=240m" pyspark-shell
+    command: ["python3", "-m", "pytest", "-p", "no:cacheprovider", "-m", "integration", "--durations=0", "tests/integration"]
+    volumes:
+      - ./pyproject.toml:/app/pyproject.toml:ro
+      - ./src:/app/src:ro
+      - ./tools:/app/tools:ro
+      - ./tests:/app/tests:ro
+      - ./config:/app/config:ro
+      - ./data/test:/app/data/test
+    networks: [lakehouse]
+    mem_limit: 4g
+
+  # DAG tests need Airflow itself, so they have an image of their own.
+  dag-tests:
+    image: benefits-lakehouse/airflow-test:local
+    build: { context: ., dockerfile: docker/airflow/Dockerfile, target: test }
+    profiles: ["dev"]
+    network_mode: none
+    environment: { AIRFLOW__CORE__DAGBAG_IMPORT_TIMEOUT: "300" }   # a DAG isn't broken because the laptop is busy
+    volumes:
+      - ./pyproject.toml:/app/pyproject.toml:ro
+      - ./src:/app/src:ro
+      - ./tests/dags:/app/tests/dags:ro
+      - ./docker/platform-db/sql:/app/docker/platform-db/sql:ro
+    mem_limit: 1g
+
+  # Does an existing database get new tables and columns? In a Postgres that lives for a few seconds.
+  database-tests:
+    image: postgres:16.16-bookworm
+    profiles: ["dev"]
+    network_mode: none
+    user: postgres
+    entrypoint: ["bash", "/platform-db/test.sh"]
+    volumes: ["./docker/platform-db:/platform-db:ro"]
+    mem_limit: 256m
+
+networks:
+  lakehouse:
+    name: benefits-lakehouse
+  docker:
+    internal: true
+
+volumes:
+  source-db:
+  platform-db:
+  minio:
+  prometheus:
+  grafana:
+  airflow-logs:
+  airflow-auth:

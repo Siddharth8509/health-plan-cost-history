@@ -1,0 +1,24 @@
+# Passwords
+.env
+.env.*
+!.env.example
+# Generated data: rebuilt by run.cmd, identical every time
+data/excel/*.xlsx
+data/public/
+data/reports/
+# Small data for the integration tests: made by scripts/integration.ps1
+data/test/
+# Copies of all data, with personal data in them: made by run.cmd backup
+backups/
+# Tools
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+dbt/target/
+dbt/dbt_packages/
+dbt/logs/
+dbt/.user.yml
+# Copies of the Docker images: made by run.cmd save-images
+/images/
+*.log

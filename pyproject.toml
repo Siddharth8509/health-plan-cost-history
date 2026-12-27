@@ -1,0 +1,67 @@
+[project]
+name = "benefits-lakehouse"
+version = "1.0.0"
+description = "A local lakehouse for employee benefits: change history, plan recommendations and compliance reports"
+requires-python = ">=3.10,<3.13"
+dependencies = []
+
+# Each image installs only its own group, at the exact versions in uv.lock.
+[dependency-groups]
+spark = [
+    "numpy>=2.0",
+    "pandas>=2.2,<3",
+    "pyarrow>=18",
+    "psycopg2-binary>=2.9",
+    "boto3>=1.35",
+]
+tools = [
+    "numpy>=2.0",
+    "pandas>=2.2,<3",
+    "pyarrow>=18",
+    "psycopg2-binary>=2.9",
+    "boto3>=1.35",
+    "XlsxWriter>=3.2",
+    "python-calamine>=0.3",
+    "Faker>=40",
+    "PyYAML>=6",
+]
+dbt = [
+    "dbt-core==1.12.8",
+    "dbt-trino==1.12.0",
+    "psycopg2-binary>=2.9",
+]
+dev = [
+    { include-group = "tools" },
+    "pytest>=8",
+    "pytest-xdist>=3.8",
+    "ruff>=0.14",
+    "ty>=0.0.1a20",
+]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+line-length = 110
+target-version = "py310"
+extend-exclude = ["dbt/dbt_packages", "dbt/target"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "C4", "RUF", "PT", "DTZ", "S608"]
+ignore = ["E501", "RUF001", "RUF002", "RUF003", "S608"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["DTZ001"]  # Spark hands back times without a zone; the session runs in UTC
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-q --strict-markers"
+markers = [
+    "spark: starts a local Spark session (slower)",
+    "integration: needs the running platform (Spark, Iceberg, Postgres, MinIO)",
+]
+
+# Airflow and dbt live in their own images, so the dev container can't see them.
+[tool.ty.analysis]
+allowed-unresolved-imports = ["airflow.**", "dbt.**", "trino.**"]

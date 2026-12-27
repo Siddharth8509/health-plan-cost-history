@@ -1,0 +1,193 @@
+version: 2
+
+# Staging: one view per source table. Clearer names, real dates, no business rules.
+#
+# What fails here and what only warns (see too_many_wrong_rows in dbt_project.yml): a key that is double or a parent that is
+# missing can't be typed in, because the application's own database refuses it. So we lost or doubled something on the way,
+# and the test fails. A value that somebody filled in, forgot, or that a new version of the application brings, warns.
+models:
+  - name: stg_employer
+    description: Every employer with the last thing we know about it. Prospects, test companies and deleted ones included.
+    columns:
+      - name: employer_id
+        data_tests: [unique, not_null]
+      - name: signup_status
+        data_tests:
+          - accepted_values:
+              arguments: { values: [PROSPECT, DRAFT, WAITING_FOR_EMPLOYER, NEEDS_REVIEW, IN_SETUP, ACTIVE] }
+              config: &unknown_value
+                fail_calc: coalesce(sum(n_records), 0)  # the number of rows, not of different values
+                warn_if: ">0"
+                error_if: ">{{ var('too_many_wrong_rows') }}"
+      - name: deleted_at
+        description: When HR deleted it. Empty for everything that still exists.
+
+  - name: stg_employer_history
+    description: Every version of every employer (SCD2), from silver.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments: { combination_of_columns: [employer_id, change_seq] }
+
+  - name: stg_employee
+    description: Every employee with the last thing we know about them, deleted ones included.
+    columns:
+      - name: employee_id
+        data_tests: [unique, not_null]
+      - name: employer_id
+        data_tests:
+          - not_null
+          - relationships: { arguments: { to: ref('stg_employer'), field: employer_id } }
+      - name: eligible_from
+        description: Empty means never eligible, so somebody forgot it.
+        data_tests:
+          - not_null:
+              config: &typed_in
+                warn_if: ">0"
+                error_if: ">{{ var('too_many_wrong_rows') }}"
+      - name: date_of_birth
+        data_tests:
+          - not_null: { config: *typed_in }
+
+  - name: stg_eligibility_history
+    description: Earlier periods in which somebody could get an allowance, before they left and came back.
+    columns:
+      - name: eligibility_period_id
+        data_tests: [unique, not_null]
+      - name: employee_id
+        data_tests:
+          - relationships: { arguments: { to: ref('stg_employee'), field: employee_id } }
+
+  - name: stg_employee_history
+    description: Every version of every employee (SCD2), from silver.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments: { combination_of_columns: [employee_id, change_seq] }
+      # Equal is allowed: two transactions can end in the same millisecond. The change number keeps their order.
+      - dbt_utils.expression_is_true:
+          arguments: { expression: "valid_to >= valid_from" }
+    # With a value we don't know, the report says "Incomplete record".
+    columns:
+      - name: employment_type
+        data_tests:
+          - accepted_values: { arguments: { values: [FULL_TIME, PART_TIME] }, config: *unknown_value }
+      - name: wage_type
+        data_tests:
+          - accepted_values: { arguments: { values: [SALARY, HOURLY] }, config: *unknown_value }
+
+  - name: stg_open_enrollment_period
+    description: The yearly enrollment round of an employer, deleted ones included.
+    columns:
+      - name: open_enrollment_period_id
+        data_tests: [unique, not_null]
+      - name: employer_id
+        data_tests:
+          - relationships: { arguments: { to: ref('stg_employer'), field: employer_id } }
+
+  - name: stg_onboarding_period
+    description: One enrollment of one employee, in the yearly round or after a life event.
+    columns:
+      - name: onboarding_period_id
+        data_tests: [unique, not_null]
+      - name: onboarding_period_type
+        data_tests:
+          - accepted_values: { arguments: { values: [SHOPPING, REPORTING] }, config: *unknown_value }
+      - name: employee_id
+        data_tests:
+          - relationships: { arguments: { to: ref('stg_employee'), field: employee_id } }
+
+  - name: stg_benefit
+    description: A plan in somebody's cart, or chosen, or running.
+    columns:
+      - name: benefit_id
+        data_tests: [unique, not_null]
+      - name: onboarding_period_id
+        data_tests:
+          - relationships: { arguments: { to: ref('stg_onboarding_period'), field: onboarding_period_id } }
+      - name: benefit_status
+        description: A state that isn't in this list becomes "Unknown" in the enrollment report.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [IN_CART, AWAITING_MEDICAL, READY_TO_APPLY, AWAITING_EMPLOYEE, CARRIER_APPLICATION_SENT,
+                         AWAITING_PAYMENT, ENROLLMENT_CONFIRMED, ACTIVE, ENDED]
+              config: *unknown_value
+      - name: submission_type
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [BY_EMPLOYEE, BY_EMPLOYER_ADMIN, BY_AGENT, BY_OPERATOR, SELF_REPORTED, AUTOMATIC, NA]
+              config: *unknown_value
+
+  - name: stg_benefit_to_insured
+    description: Which people a benefit covers.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments: { combination_of_columns: [benefit_id, insured_id] }
+
+  - name: stg_insured
+    description: The people in the household at the moment the enrollment started.
+    columns:
+      - name: insured_id
+        data_tests: [unique, not_null]
+      - name: member_type
+        data_tests:
+          - accepted_values:
+              arguments: { values: [EMPLOYEE, SPOUSE_OR_DOMESTIC_PARTNER, CHILD_OR_OTHER_DEPENDENT] }
+              config: *unknown_value
+
+  - name: stg_allowance_model
+    description: What an employer pays in a plan year, deleted ones included. The amounts are in the items.
+    columns:
+      - name: allowance_model_id
+        data_tests: [unique, not_null]
+    data_tests:
+      # A new one may replace a deleted one.
+      - dbt_utils.unique_combination_of_columns:
+          arguments: { combination_of_columns: [employer_id, plan_year] }
+          config: { where: "deleted_at is null" }
+
+  - name: stg_allowance_model_item_history
+    description: Every version of every amount (SCD2), from silver.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments: { combination_of_columns: [allowance_model_item_id, change_seq] }
+
+  - name: stg_medical_plans
+    description: The plan catalogue as the vendor describes it today.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments: { combination_of_columns: [plan_id, plan_year] }
+    columns:
+      - name: metal_level
+        data_tests:
+          - accepted_values:
+              arguments: { values: [Bronze, Expanded Bronze, Silver, Gold, Platinum, Catastrophic] }
+              config: *unknown_value
+
+  - name: stg_delivered_plan_version
+    description: Every version of a plan that the vendor ever delivered, checked or not, with the moment we loaded it. Only a test needs it.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments: { combination_of_columns: [plan_id, plan_year, version_from, loaded_at] }
+
+  - name: stg_catalogue_update
+    description: Every moment at which our catalogue of plans took over a delivery. Only a test needs it.
+    columns:
+      - name: run_id
+        data_tests: [unique, not_null]
+
+  - name: stg_plan_pricing_zip
+    description: What a plan costs per month, by address and age.
+    # Our own jobs refuse a price of zero and a double price. So one of those here means that they no longer work.
+    data_tests:
+      - dbt_utils.expression_is_true:
+          arguments: { expression: "base_premium > 0 and age between 0 and 65" }
+      # A double price would double an employee in the affordability report.
+      - dbt_utils.unique_combination_of_columns:
+          arguments: { combination_of_columns: [plan_id, plan_year, zip_code, fips_code, age] }
+
+  - name: stg_plan_recommendations
+    description: The five plans we advised, per enrollment.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments: { combination_of_columns: [onboarding_period_id, recommendation_rank] }

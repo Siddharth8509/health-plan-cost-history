@@ -1,0 +1,280 @@
+version: 2
+
+unit_tests:
+  - name: ut_affordability
+    description: >
+      Income of $3,000 a month and 9.96% make a limit of $298.80. Exactly at the limit is affordable, one cent more
+      is not. $2,512.50 makes $250.245, and that is $250.25: the regulation rounds to the nearest cent as well. An allowance
+      above the premium costs nothing. Only a full-time employee of a large employer can cause a fine, with an allowance that
+      is too low and without any allowance. The company "grew" on 10 March, so March isn't a month of a large employer yet
+      and April is. Without a pay or a date of birth there is no answer, and nobody guesses a fine. The IRS percentage for
+      2027 isn't known here: that stops only 2027.
+    model: mrt_affordability_report
+    given:
+      - input: ref('int_employee_months')
+        rows:
+          - { employee_id: at_limit, employer_id: large, month: 2026-03-01, plan_year: 2026, age_at_plan_start: 40, as_of: "2026-03-01 06:00:00 UTC" }
+          - { employee_id: a_cent_more, employer_id: large, month: 2026-03-01, plan_year: 2026, age_at_plan_start: 40, as_of: "2026-03-01 06:00:00 UTC" }
+          - { employee_id: half_a_cent, employer_id: large, month: 2026-03-01, plan_year: 2026, age_at_plan_start: 40, as_of: "2026-03-01 06:00:00 UTC" }
+          - { employee_id: part_time, employer_id: large, month: 2026-03-01, plan_year: 2026, age_at_plan_start: 40, as_of: "2026-03-01 06:00:00 UTC" }
+          - { employee_id: small_company, employer_id: small, month: 2026-03-01, plan_year: 2026, age_at_plan_start: 40, as_of: "2026-03-01 06:00:00 UTC" }
+          - { employee_id: unknown_size, employer_id: unknown, month: 2026-03-01, plan_year: 2026, age_at_plan_start: 40, as_of: "2026-03-01 06:00:00 UTC" }
+          - { employee_id: free, employer_id: large, month: 2026-03-01, plan_year: 2026, age_at_plan_start: 40, as_of: "2026-03-01 06:00:00 UTC" }
+          - { employee_id: no_allowance, employer_id: large, month: 2026-03-01, plan_year: 2026, age_at_plan_start: 40, as_of: "2026-03-01 06:00:00 UTC" }
+          - { employee_id: no_allowance_part_time, employer_id: large, month: 2026-03-01, plan_year: 2026, age_at_plan_start: 40, as_of: "2026-03-01 06:00:00 UTC" }
+          - { employee_id: no_plan, employer_id: large, month: 2026-03-01, plan_year: 2026, age_at_plan_start: 40, as_of: "2026-03-01 06:00:00 UTC" }
+          - { employee_id: no_pay, employer_id: large, month: 2026-03-01, plan_year: 2026, age_at_plan_start: 40, as_of: "2026-03-01 06:00:00 UTC" }
+          - { employee_id: no_birthday, employer_id: large, month: 2026-03-01, plan_year: 2026, as_of: "2026-03-01 06:00:00 UTC" }
+          - { employee_id: grew, employer_id: grew, month: 2026-03-01, plan_year: 2026, age_at_plan_start: 40, as_of: "2026-03-01 06:00:00 UTC" }
+          - { employee_id: grew, employer_id: grew, month: 2026-04-01, plan_year: 2026, age_at_plan_start: 40, as_of: "2026-04-01 05:00:00 UTC" }
+          - { employee_id: next_year, employer_id: large, month: 2027-01-01, plan_year: 2027, age_at_plan_start: 40, as_of: "2027-01-01 06:00:00 UTC" }
+      - input: ref('int_employee_attributes_by_month')
+        rows:
+          - { employee_id: at_limit, month: 2026-03-01, monthly_income: 3000, employment_type: FULL_TIME, employee_class: Office, zip_code: "75001" }
+          - { employee_id: a_cent_more, month: 2026-03-01, monthly_income: 3000, employment_type: FULL_TIME, employee_class: Office, zip_code: "75001" }
+          - { employee_id: half_a_cent, month: 2026-03-01, monthly_income: 2512.50, employment_type: FULL_TIME, employee_class: Office, zip_code: "75001" }
+          - { employee_id: part_time, month: 2026-03-01, monthly_income: 3000, employment_type: PART_TIME, employee_class: Office, zip_code: "75001" }
+          - { employee_id: small_company, month: 2026-03-01, monthly_income: 3000, employment_type: FULL_TIME, employee_class: Office, zip_code: "75001" }
+          - { employee_id: unknown_size, month: 2026-03-01, monthly_income: 3000, employment_type: FULL_TIME, employee_class: Office, zip_code: "75001" }
+          - { employee_id: free, month: 2026-03-01, monthly_income: 3000, employment_type: FULL_TIME, employee_class: Office, zip_code: "75001" }
+          - { employee_id: no_allowance, month: 2026-03-01, monthly_income: 3000, employment_type: FULL_TIME, employee_class: Office, zip_code: "75001" }
+          - { employee_id: no_allowance_part_time, month: 2026-03-01, monthly_income: 3000, employment_type: PART_TIME, employee_class: Office, zip_code: "75001" }
+          - { employee_id: no_plan, month: 2026-03-01, monthly_income: 3000, employment_type: FULL_TIME, employee_class: Office, zip_code: "75001" }
+          - { employee_id: no_pay, month: 2026-03-01, employment_type: FULL_TIME, employee_class: Office, zip_code: "75001" }
+          - { employee_id: no_birthday, month: 2026-03-01, monthly_income: 3000, employment_type: FULL_TIME, employee_class: Office, zip_code: "75001" }
+          - { employee_id: grew, month: 2026-03-01, monthly_income: 3000, employment_type: FULL_TIME, employee_class: Office, zip_code: "75001" }
+          - { employee_id: grew, month: 2026-04-01, monthly_income: 3000, employment_type: FULL_TIME, employee_class: Office, zip_code: "75001" }
+          - { employee_id: next_year, month: 2027-01-01, monthly_income: 3000, employment_type: FULL_TIME, employee_class: Office, zip_code: "75001" }
+      - input: ref('affordability_threshold_by_year')
+        rows: [{ plan_year: 2026, percent_of_income: 9.96 }]
+      - input: ref('int_lowest_cost_silver_plan')
+        rows:
+          - { employee_id: at_limit, month: 2026-03-01, plan_id: s, premium: 698.80 }
+          - { employee_id: a_cent_more, month: 2026-03-01, plan_id: s, premium: 698.81 }
+          - { employee_id: half_a_cent, month: 2026-03-01, plan_id: s, premium: 650.25 }
+          - { employee_id: part_time, month: 2026-03-01, plan_id: s, premium: 698.81 }
+          - { employee_id: small_company, month: 2026-03-01, plan_id: s, premium: 698.81 }
+          - { employee_id: unknown_size, month: 2026-03-01, plan_id: s, premium: 698.81 }
+          - { employee_id: free, month: 2026-03-01, plan_id: s, premium: 350 }
+          - { employee_id: no_allowance, month: 2026-03-01, plan_id: s, premium: 350 }
+          - { employee_id: no_allowance_part_time, month: 2026-03-01, plan_id: s, premium: 350 }
+          - { employee_id: no_pay, month: 2026-03-01, plan_id: s, premium: 698.81 }
+          - { employee_id: grew, month: 2026-03-01, plan_id: s, premium: 698.81 }
+          - { employee_id: grew, month: 2026-04-01, plan_id: s, premium: 698.81 }
+          - { employee_id: next_year, month: 2027-01-01, plan_id: s, premium: 698.81 }
+      - input: ref('int_employee_month_allowance')
+        rows:
+          - { employee_id: at_limit, month: 2026-03-01, monthly_allowance: 400 }
+          - { employee_id: a_cent_more, month: 2026-03-01, monthly_allowance: 400 }
+          - { employee_id: half_a_cent, month: 2026-03-01, monthly_allowance: 400 }
+          - { employee_id: part_time, month: 2026-03-01, monthly_allowance: 400 }
+          - { employee_id: small_company, month: 2026-03-01, monthly_allowance: 400 }
+          - { employee_id: unknown_size, month: 2026-03-01, monthly_allowance: 400 }
+          - { employee_id: free, month: 2026-03-01, monthly_allowance: 400 }
+          - { employee_id: no_plan, month: 2026-03-01, monthly_allowance: 400 }
+          - { employee_id: no_pay, month: 2026-03-01, monthly_allowance: 400 }
+          - { employee_id: grew, month: 2026-03-01, monthly_allowance: 400 }
+          - { employee_id: grew, month: 2026-04-01, monthly_allowance: 400 }
+          - { employee_id: next_year, month: 2027-01-01, monthly_allowance: 400 }
+      - input: ref('int_employers')
+        rows:
+          - { employer_id: large, employer_name: Large }
+          - { employer_id: small, employer_name: Small }
+          - { employer_id: unknown, employer_name: Unknown }
+          - { employer_id: grew, employer_name: Grew }
+      - input: ref('stg_employer_history')
+        rows:
+          # entered late: the first version counts for the days before it
+          - { employer_id: large, is_applicable_large_employer: true, valid_from: "2026-03-05 00:00:00 UTC", valid_to: "9999-12-31 00:00:00 UTC", change_seq: "1" }
+          - { employer_id: small, is_applicable_large_employer: false, valid_from: "2026-01-01 00:00:00 UTC", valid_to: "9999-12-31 00:00:00 UTC", change_seq: "1" }
+          - { employer_id: unknown, valid_from: "2026-01-01 00:00:00 UTC", valid_to: "9999-12-31 00:00:00 UTC", change_seq: "1" }
+          - { employer_id: grew, is_applicable_large_employer: false, valid_from: "2026-01-01 00:00:00 UTC", valid_to: "2026-03-10 00:00:00 UTC", change_seq: "1" }
+          - { employer_id: grew, is_applicable_large_employer: true, valid_from: "2026-03-10 00:00:00 UTC", valid_to: "9999-12-31 00:00:00 UTC", change_seq: "2" }
+      - input: ref('stg_employee')
+        rows:
+          - { employee_id: at_limit }
+          - { employee_id: a_cent_more }
+          - { employee_id: half_a_cent }
+          - { employee_id: part_time }
+          - { employee_id: small_company }
+          - { employee_id: unknown_size }
+          - { employee_id: free }
+          - { employee_id: no_allowance }
+          - { employee_id: no_allowance_part_time }
+          - { employee_id: no_plan }
+          - { employee_id: no_pay }
+          - { employee_id: no_birthday }
+          - { employee_id: grew }
+          - { employee_id: next_year }
+    expect:
+      rows:
+        - { employee_id: at_limit, month: 2026-03-01, most_the_employee_may_pay: 298.80, employee_pays: 298.80, affordability: Affordable, allowance_missing: 0, can_be_fined: false }
+        - { employee_id: a_cent_more, month: 2026-03-01, most_the_employee_may_pay: 298.80, employee_pays: 298.81, affordability: Not affordable, allowance_missing: 0.01, can_be_fined: true }
+        - { employee_id: half_a_cent, month: 2026-03-01, most_the_employee_may_pay: 250.25, employee_pays: 250.25, affordability: Affordable, allowance_missing: 0, can_be_fined: false }
+        - { employee_id: part_time, month: 2026-03-01, most_the_employee_may_pay: 298.80, employee_pays: 298.81, affordability: Not affordable, allowance_missing: 0.01, can_be_fined: false }
+        - { employee_id: small_company, month: 2026-03-01, most_the_employee_may_pay: 298.80, employee_pays: 298.81, affordability: Not affordable, allowance_missing: 0.01, can_be_fined: false }
+        - { employee_id: unknown_size, month: 2026-03-01, most_the_employee_may_pay: 298.80, employee_pays: 298.81, affordability: Not affordable, allowance_missing: 0.01, can_be_fined: false }
+        - { employee_id: free, month: 2026-03-01, most_the_employee_may_pay: 298.80, employee_pays: 0, affordability: Affordable, allowance_missing: 0, can_be_fined: false }
+        - { employee_id: no_allowance, month: 2026-03-01, most_the_employee_may_pay: 298.80, employee_pays: null, affordability: No allowance for this class, allowance_missing: null, can_be_fined: true }
+        - { employee_id: no_allowance_part_time, month: 2026-03-01, most_the_employee_may_pay: 298.80, employee_pays: null, affordability: No allowance for this class, allowance_missing: null, can_be_fined: false }
+        - { employee_id: no_plan, month: 2026-03-01, most_the_employee_may_pay: 298.80, employee_pays: null, affordability: No silver plan at this address, allowance_missing: null, can_be_fined: false }
+        - { employee_id: no_pay, month: 2026-03-01, most_the_employee_may_pay: null, employee_pays: 298.81, affordability: Incomplete record, allowance_missing: null, can_be_fined: false }
+        - { employee_id: no_birthday, month: 2026-03-01, most_the_employee_may_pay: 298.80, employee_pays: null, affordability: Incomplete record, allowance_missing: null, can_be_fined: false }
+        - { employee_id: grew, month: 2026-03-01, most_the_employee_may_pay: 298.80, employee_pays: 298.81, affordability: Not affordable, allowance_missing: 0.01, can_be_fined: false }
+        - { employee_id: grew, month: 2026-04-01, most_the_employee_may_pay: 298.80, employee_pays: 298.81, affordability: Not affordable, allowance_missing: 0.01, can_be_fined: true }
+        - { employee_id: next_year, month: 2027-01-01, most_the_employee_may_pay: null, employee_pays: 298.81, affordability: No percentage yet, allowance_missing: null, can_be_fined: false }
+
+  - name: ut_what_happened_before_and_after_the_choice
+    description: >
+      Who has the same plan as last year? A cancelled plan was never theirs, and one typed in by hand has no ID, so it can't be
+      compared with the year before or after. When the application made the choice itself, nobody followed our advice. The insurer raised the deductible
+      on 1 June: who chose in May was promised the old one, and a plan in the cart was promised to nobody.
+    model: mrt_main_enrollment_report
+    given:
+      - input: ref('int_enrollment_records')
+        rows:
+          - { onboarding_period_id: stayed_26, employee_id: stayed, employer_id: e, plan_year: 2026, coverage_start: 2026-01-01, plan_id: a, enrollment_status: Coverage Ended, is_submitted: true, is_waived: false, onboarding_from: 2026-05-01, submitted_at: "2026-05-11 02:00:00 UTC", submission_type: BY_EMPLOYEE }
+          - { onboarding_period_id: stayed_27, employee_id: stayed, employer_id: e, plan_year: 2027, coverage_start: 2027-01-01, plan_id: a, enrollment_status: Enrollment Confirmed, is_submitted: true, is_waived: false, onboarding_from: 2026-11-01, submitted_at: "2026-11-02 18:00:00 UTC", submission_type: BY_EMPLOYEE }
+          - { onboarding_period_id: cancelled_26, employee_id: cancelled, employer_id: e, plan_year: 2026, coverage_start: 2026-07-01, plan_id: a, enrollment_status: Cancelled, is_submitted: true, is_waived: false, onboarding_from: 2026-06-10, submitted_at: "2026-06-11 18:00:00 UTC", submission_type: BY_EMPLOYEE }
+          - { onboarding_period_id: cancelled_27, employee_id: cancelled, employer_id: e, plan_year: 2027, coverage_start: 2027-01-01, plan_id: a, enrollment_status: Enrollment Confirmed, is_submitted: true, is_waived: false, onboarding_from: 2026-11-01, submitted_at: "2026-11-02 18:00:00 UTC", submission_type: AUTOMATIC }
+          - { onboarding_period_id: by_hand_26, employee_id: by_hand, employer_id: e, plan_year: 2026, coverage_start: 2026-01-01, enrollment_status: Coverage Ended, is_submitted: true, is_waived: false, onboarding_from: 2025-11-01, submitted_at: "2025-11-02 18:00:00 UTC", submission_type: SELF_REPORTED }
+          - { onboarding_period_id: by_hand_27, employee_id: by_hand, employer_id: e, plan_year: 2027, coverage_start: 2027-01-01, plan_id: a, enrollment_status: Enrollment Confirmed, is_submitted: true, is_waived: false, onboarding_from: 2026-11-01, submitted_at: "2026-11-02 18:00:00 UTC", submission_type: BY_EMPLOYEE }
+          - { onboarding_period_id: cart_26, employee_id: undecided, employer_id: e, plan_year: 2026, coverage_start: 2026-01-01, plan_id: b, enrollment_status: Deadline Passed, is_submitted: false, is_waived: false, onboarding_from: 2025-11-01 }
+          - { onboarding_period_id: by_hand_28, employee_id: by_hand, employer_id: e, plan_year: 2028, coverage_start: 2028-01-01, enrollment_status: Enrollment Confirmed, is_submitted: true, is_waived: false, onboarding_from: 2027-11-01, submitted_at: "2027-11-02 18:00:00 UTC", submission_type: SELF_REPORTED }
+      - input: ref('int_employers')
+        rows: [{ employer_id: e, employer_name: Example }]
+      - input: ref('stg_employee')
+        rows:
+          - { employee_id: stayed }
+          - { employee_id: cancelled }
+          - { employee_id: by_hand }
+          - { employee_id: undecided }
+      - input: ref('int_enrollment_household')
+        rows:
+          - { onboarding_period_id: stayed_26 }
+          - { onboarding_period_id: stayed_27 }
+          - { onboarding_period_id: cancelled_26 }
+          - { onboarding_period_id: cancelled_27 }
+          - { onboarding_period_id: by_hand_26 }
+          - { onboarding_period_id: by_hand_27 }
+          - { onboarding_period_id: cart_26 }
+          - { onboarding_period_id: by_hand_28 }
+      - input: ref('stg_medical_plans')
+        rows:
+          - { plan_id: a, plan_year: 2026, deductible: 4250, max_out_of_pocket: 9000, is_available: true }
+          - { plan_id: a, plan_year: 2027, deductible: 4500, max_out_of_pocket: 9000, is_available: false }
+      - input: ref('snp_medical_plans')
+        rows:
+          - { plan_id: a, plan_year: 2026, medical_deductible_individual: 3750, medical_maximum_out_of_pocket_individual: 9000, dbt_valid_from: "2025-10-15 00:00:00 UTC", dbt_valid_to: "2026-06-01 00:00:00 UTC" }
+          - { plan_id: a, plan_year: 2026, medical_deductible_individual: 4250, medical_maximum_out_of_pocket_individual: 9000, dbt_valid_from: "2026-06-01 00:00:00 UTC" }
+          - { plan_id: a, plan_year: 2027, medical_deductible_individual: 4500, medical_maximum_out_of_pocket_individual: 9000, dbt_valid_from: "2026-10-15 00:00:00 UTC" }
+          - { plan_id: b, plan_year: 2026, medical_deductible_individual: 3000, medical_maximum_out_of_pocket_individual: 9000, dbt_valid_from: "2025-10-15 00:00:00 UTC" }
+      - input: ref('stg_plan_recommendations')
+        rows:
+          - { onboarding_period_id: stayed_26, recommendation_rank: 1, plan_id: b, plan_year: 2026 }
+          - { onboarding_period_id: stayed_27, recommendation_rank: 1, plan_id: b, plan_year: 2027 }
+          - { onboarding_period_id: stayed_27, recommendation_rank: 2, plan_id: a, plan_year: 2027 }
+          - { onboarding_period_id: cancelled_27, recommendation_rank: 1, plan_id: a, plan_year: 2027 }
+          - { onboarding_period_id: cart_26, recommendation_rank: 1, plan_id: a, plan_year: 2026 }
+    expect:
+      rows:
+        # 2:00 at night in UTC is still the evening of 10 May where the employers are
+        - { onboarding_period_id: stayed_26, compared_with_last_year: Not applicable, days_until_decision: 9, chose_a_recommended_plan: false, rank_of_chosen_plan: null, deductible_when_chosen: 3750, was_plan_corrected: true, was_plan_withdrawn: false, is_latest_enrollment: false }
+        - { onboarding_period_id: stayed_27, compared_with_last_year: Same plan, days_until_decision: 1, chose_a_recommended_plan: true, rank_of_chosen_plan: 2, deductible_when_chosen: 4500, was_plan_corrected: false, was_plan_withdrawn: true, is_latest_enrollment: true }
+        - { onboarding_period_id: cancelled_26, compared_with_last_year: Not applicable, days_until_decision: 1, chose_a_recommended_plan: null, rank_of_chosen_plan: null, deductible_when_chosen: 4250, was_plan_corrected: false, was_plan_withdrawn: false, is_latest_enrollment: false }
+        - { onboarding_period_id: cancelled_27, compared_with_last_year: Not applicable, days_until_decision: 1, chose_a_recommended_plan: null, rank_of_chosen_plan: null, deductible_when_chosen: 4500, was_plan_corrected: false, was_plan_withdrawn: true, is_latest_enrollment: true }
+        - { onboarding_period_id: by_hand_26, compared_with_last_year: Not applicable, days_until_decision: 1, chose_a_recommended_plan: null, rank_of_chosen_plan: null, deductible_when_chosen: null, was_plan_corrected: false, was_plan_withdrawn: false, is_latest_enrollment: false }
+        - { onboarding_period_id: by_hand_27, compared_with_last_year: Not applicable, days_until_decision: 1, chose_a_recommended_plan: null, rank_of_chosen_plan: null, deductible_when_chosen: 4500, was_plan_corrected: false, was_plan_withdrawn: true, is_latest_enrollment: false }
+        - { onboarding_period_id: cart_26, compared_with_last_year: Not applicable, days_until_decision: null, chose_a_recommended_plan: null, rank_of_chosen_plan: null, deductible_when_chosen: null, was_plan_corrected: false, was_plan_withdrawn: false, is_latest_enrollment: true }
+        - { onboarding_period_id: by_hand_28, compared_with_last_year: Not applicable, days_until_decision: 1, chose_a_recommended_plan: null, rank_of_chosen_plan: null, deductible_when_chosen: null, was_plan_corrected: false, was_plan_withdrawn: false, is_latest_enrollment: true }
+
+  - name: ut_everybody_counts_once
+    description: >
+      Married in May and asked again: one person, one answer, and the plan that covers them today counts once. Somebody
+      who chose a plan and then missed a second window did choose a plan. "c" has two plans that run today,
+      because nobody ended the first: one employee, with the three people of the second plan.
+    model: mrt_business_figures
+    overrides:
+      macros: { today: "date '2026-08-15'" }
+      vars: { first_month: "2026-08-01" }
+    given:
+      - input: ref('mrt_main_enrollment_report')
+        rows:
+          - { onboarding_period_id: a1, employee_id: a, plan_year: 2026, employer_name: Example, is_submitted: true, is_covered_today: false, people_covered: 1, enrollment_status: Coverage Ended, coverage_start: 2026-01-01, coverage_end: 2026-05-31, window_opened_on: 2025-11-01, days_until_decision: 9, metal_level: Bronze, carrier_name: One }
+          - { onboarding_period_id: a2, employee_id: a, plan_year: 2026, employer_name: Example, is_submitted: true, is_covered_today: true, people_covered: 2, enrollment_status: Coverage Active, coverage_start: 2026-06-01, coverage_end: 2026-12-31, window_opened_on: 2026-05-05, days_until_decision: 5, metal_level: Silver, carrier_name: Two }
+          - { onboarding_period_id: b1, employee_id: b, plan_year: 2026, employer_name: Example, is_submitted: true, is_covered_today: true, people_covered: 1, enrollment_status: Coverage Active, coverage_start: 2026-01-01, coverage_end: 2026-12-31, window_opened_on: 2025-11-01, days_until_decision: 9, metal_level: Silver, carrier_name: Two }
+          - { onboarding_period_id: b2, employee_id: b, plan_year: 2026, employer_name: Example, is_submitted: false, is_covered_today: false, people_covered: 0, enrollment_status: Deadline Passed, coverage_start: 2026-07-01, coverage_end: 2026-12-31, window_opened_on: 2026-05-05 }
+          - { onboarding_period_id: c1, employee_id: c, plan_year: 2026, employer_name: Example, is_submitted: true, is_covered_today: true, people_covered: 1, enrollment_status: Coverage Active, coverage_start: 2026-01-01, coverage_end: 2026-12-31, window_opened_on: 2025-11-01, days_until_decision: 9, metal_level: Gold, carrier_name: One, was_plan_corrected: false, was_plan_withdrawn: false }
+          - { onboarding_period_id: c2, employee_id: c, plan_year: 2026, employer_name: Example, is_submitted: true, is_covered_today: true, people_covered: 3, enrollment_status: Coverage Active, coverage_start: 2026-07-01, coverage_end: 2026-12-31, window_opened_on: 2026-05-05, days_until_decision: 5, metal_level: Silver, carrier_name: Two, was_plan_corrected: false, was_plan_withdrawn: false }
+      - input: ref('mrt_affordability_report')
+        rows: []
+      - input: ref('stg_medical_plans')
+        rows: []
+      - input: ref('affordability_threshold_by_year')
+        rows: []
+    expect:
+      rows:
+        - { topic: covered_today, plan_year: 2026, day: null, company: Example, item: Employees, value: 3 }
+        - { topic: covered_today, plan_year: 2026, day: null, company: Example, item: People, value: 6 }
+        - { topic: covered_by_month, plan_year: 2026, day: 2026-08-01, company: Example, item: Employees, value: 3 }
+        - { topic: covered_by_month, plan_year: 2026, day: 2026-09-01, company: Example, item: Employees, value: 3 }
+        - { topic: enrollment, plan_year: 2026, day: null, company: Example, item: Chose a plan, value: 3 }
+        - { topic: decided, plan_year: 2026, day: 2026-05-10, company: Example, item: Chose a plan, value: 2 }
+        - { topic: decided, plan_year: 2026, day: 2025-11-10, company: Example, item: Chose a plan, value: 1 }
+        - { topic: progress, plan_year: 2026, day: null, company: Example, item: Covered now, value: 3 }
+        - { topic: plan_level, plan_year: 2026, day: null, company: Example, item: Silver, value: 3 }
+        - { topic: insurer, plan_year: 2026, day: null, company: Example, item: Two, value: 3 }
+        - { topic: company_pays, plan_year: 2026, day: null, company: Example, item: Silver, value: null }
+        - { topic: employee_pays, plan_year: 2026, day: null, company: Example, item: Silver, value: null }
+
+  - name: ut_a_cancelled_plan_is_no_insurance
+    description: >
+      Seen on 15 December 2026. "again" chose twice for January: the first plan was cancelled, so the second one counts. "left"
+      chose a plan and left the company: they did choose, but nobody has to call them. "undecided" left before answering.
+      "waiting" isn't insured yet, although December has begun. "no" gave no reason for saying no.
+    model: mrt_business_figures
+    overrides:
+      macros: { today: "date '2026-12-15'" }
+      vars: { first_month: "2026-12-01" }
+    given:
+      - input: ref('mrt_main_enrollment_report')
+        rows:
+          # The ID of the cancelled one comes first in the alphabet. It must lose because it is cancelled, not by luck
+          - { onboarding_period_id: a1, employee_id: again, plan_year: 2027, employer_name: Example, is_submitted: true, is_covered_today: false, enrollment_status: Cancelled, coverage_start: 2027-01-01, coverage_end: 2026-12-31, metal_level: Bronze, carrier_name: One, was_plan_corrected: true, was_plan_withdrawn: false, employer_monthly_contribution: 1, employee_monthly_contribution: 1 }
+          - { onboarding_period_id: a2, employee_id: again, plan_year: 2027, employer_name: Example, is_submitted: true, is_covered_today: false, enrollment_status: Enrollment Confirmed, coverage_start: 2027-01-01, coverage_end: 2027-12-31, metal_level: Silver, carrier_name: Two, was_plan_corrected: true, was_plan_withdrawn: false, employer_monthly_contribution: 300, employee_monthly_contribution: 50 }
+          - { onboarding_period_id: l1, employee_id: left, plan_year: 2027, employer_name: Example, is_submitted: true, is_covered_today: false, enrollment_status: Cancelled, coverage_start: 2027-01-01, coverage_end: 2026-12-31, metal_level: Silver, carrier_name: Two, was_plan_corrected: false, was_plan_withdrawn: true, employer_monthly_contribution: 200, employee_monthly_contribution: 20 }
+          - { onboarding_period_id: u1, employee_id: undecided, plan_year: 2027, employer_name: Example, is_submitted: false, is_covered_today: false, enrollment_status: Cancelled, coverage_start: 2027-01-01, coverage_end: 2026-12-31 }
+          - { onboarding_period_id: w1, employee_id: waiting, plan_year: 2026, employer_name: Example, is_submitted: true, is_covered_today: false, enrollment_status: Enrollment in Progress, coverage_start: 2026-12-01, coverage_end: 2026-12-31, metal_level: Gold, carrier_name: Two, was_plan_corrected: false, was_plan_withdrawn: false, employer_monthly_contribution: 400, employee_monthly_contribution: 40 }
+          - { onboarding_period_id: n1, employee_id: no, plan_year: 2027, employer_name: Example, is_submitted: false, is_covered_today: false, enrollment_status: Waived Election, coverage_start: 2027-01-01, coverage_end: 2027-12-31 }
+      - input: ref('mrt_affordability_report')
+        rows:
+          - { employee_id: a, plan_year: 2026, month: 2026-12-01, employer_name: Example, state: OH, affordability: No allowance for this class, can_be_fined: true }
+          - { employee_id: b, plan_year: 2026, month: 2026-12-01, employer_name: Example, state: OH, affordability: Incomplete record, can_be_fined: false }
+      - input: ref('stg_medical_plans')
+        rows: []
+      - input: ref('affordability_threshold_by_year')
+        rows: []
+    expect:
+      rows:
+        - { topic: covered_by_month, plan_year: 2027, day: 2027-01-01, item: Employees, value: 1 }
+        - { topic: enrollment, plan_year: 2026, day: null, item: Chose a plan, value: 1 }
+        - { topic: enrollment, plan_year: 2027, day: null, item: Chose a plan, value: 2 }
+        - { topic: enrollment, plan_year: 2027, day: null, item: Said no, value: 1 }
+        - { topic: enrollment, plan_year: 2027, day: null, item: Invitation cancelled, value: 1 }
+        - { topic: progress, plan_year: 2026, day: null, item: Waiting for the insurer, value: 1 }
+        - { topic: progress, plan_year: 2027, day: null, item: Confirmed by the insurer, value: 1 }
+        - { topic: progress, plan_year: 2027, day: null, item: Cancelled before it started, value: 1 }
+        - { topic: plan_level, plan_year: 2026, day: null, item: Gold, value: 1 }
+        - { topic: plan_level, plan_year: 2027, day: null, item: Silver, value: 2 }
+        - { topic: insurer, plan_year: 2026, day: null, item: Two, value: 1 }
+        - { topic: insurer, plan_year: 2027, day: null, item: Two, value: 2 }
+        - { topic: company_pays, plan_year: 2026, day: null, item: Gold, value: 400 }
+        - { topic: company_pays, plan_year: 2027, day: null, item: Silver, value: 500 }
+        - { topic: employee_pays, plan_year: 2026, day: null, item: Gold, value: 40 }
+        - { topic: employee_pays, plan_year: 2027, day: null, item: Silver, value: 70 }
+        - { topic: needs_a_call, plan_year: 2027, day: null, item: Costs of the plan changed, value: 1 }
+        - { topic: allowance, plan_year: 2026, day: 2026-12-01, item: No allowance, value: 1 }
+        - { topic: allowance, plan_year: 2026, day: 2026-12-01, item: Incomplete record, value: 1 }
+        - { topic: allowance_fine, plan_year: 2026, day: 2026-12-01, item: No allowance, value: 1 }
+        - { topic: allowance_state, plan_year: 2026, day: 2026-12-01, item: No allowance, value: 1 }
+        - { topic: allowance_state, plan_year: 2026, day: 2026-12-01, item: Incomplete record, value: 1 }

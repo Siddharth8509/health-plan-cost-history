@@ -1,0 +1,25 @@
+#!/bin/sh
+# Runs before every commit. Turned on by run.cmd up (git config core.hooksPath .githooks).
+# It checks a copy of what is being committed, not the folder: half-finished work in there would hide a mistake, or cause one.
+if [ "$(git symbolic-ref --short -q HEAD)" = main ] && [ ! -f "$(git rev-parse --git-path MERGE_HEAD)" ]; then
+    echo "Commits go to a branch, never to main. Make one, your changes come along: git switch -c <name>" >&2
+    exit 1
+fi
+copy=$(mktemp -d) || exit 1
+trap 'rm -rf "$copy"' EXIT
+here=$(cygpath -m "$copy" 2>/dev/null || echo "$copy")  # on Windows, Docker needs C:/... and not /tmp/...
+git checkout-index --all --prefix="$here/" || exit 1
+
+# --build: a changed package or Dockerfile has to be in the image. The tests need no passwords, only their names.
+check() {
+    docker compose --project-directory "$here" -f "$here/docker-compose.yml" --env-file "$here/.env.example" --profile dev \
+        run --rm -T --build --quiet-build "$@"
+}
+# Both at the same time. Inside check.sh the parts run at the same time too, so a commit takes as long as the Spark tests.
+check dag-tests >"$copy/dags.log" 2>&1 &
+dags=$!
+check dev bash scripts/check.sh
+status=$?
+# No number of passed tests means that none ran, and that is no success.
+if wait $dags && passed=$(grep '[0-9] passed' "$copy/dags.log"); then echo "PASS  dags $passed"; else echo "FAIL  dags"; cat "$copy/dags.log"; status=1; fi
+exit $status

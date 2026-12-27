@@ -1,0 +1,33 @@
+version: 2
+
+seeds:
+  - name: affordability_threshold_by_year
+    description: >
+      The share of income that coverage may cost, set by the IRS every summer for the next plan year. The test
+      assert_next_years_percentage_is_known warns from 1 October when the new line is missing.
+    config:
+      column_types: { plan_year: integer, percent_of_income: "decimal(5,2)" }
+    columns:
+      - name: plan_year
+        data_tests: [unique, not_null]
+      - name: percent_of_income
+        data_tests:
+          - dbt_utils.accepted_range: { arguments: { min_value: 5, max_value: 12 } }
+
+  - name: naics_code_to_industry
+    description: >
+      Industry names from the US Census Bureau (NAICS 2022), from sectors (two digits, or a range such as 31-33)
+      down to six digits. Codes are text because of those ranges.
+    config:
+      column_types: { naics_code: varchar, industry: varchar }
+    columns:
+      - name: naics_code
+        data_tests: [unique, not_null]
+      - name: industry
+        data_tests: [not_null]
+
+  - name: demo_employers
+    description: Companies in the application that aren't customers. Kept here because not all of them are marked there.
+    columns:
+      - name: employer_name
+        data_tests: [unique, not_null]

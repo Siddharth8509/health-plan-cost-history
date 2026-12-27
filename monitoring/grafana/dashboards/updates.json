@@ -1,0 +1,1673 @@
+{
+ "uid": "updates",
+ "title": "Updates",
+ "description": "Is the data fresh?",
+ "tags": [
+  "lakehouse"
+ ],
+ "timezone": "browser",
+ "schemaVersion": 41,
+ "editable": false,
+ "graphTooltip": 0,
+ "refresh": "1m",
+ "time": {
+  "from": "now-24h",
+  "to": "now"
+ },
+ "links": [
+  {
+   "type": "dashboards",
+   "title": "Pages",
+   "tags": [
+    "lakehouse"
+   ],
+   "asDropdown": false
+  }
+ ],
+ "timepicker": {
+  "hidden": false,
+  "quick_ranges": [
+   {
+    "display": "Last hour",
+    "from": "now-1h",
+    "to": "now"
+   },
+   {
+    "display": "Last 6 hours",
+    "from": "now-6h",
+    "to": "now"
+   },
+   {
+    "display": "Last 24 hours",
+    "from": "now-24h",
+    "to": "now"
+   },
+   {
+    "display": "Last 2 days",
+    "from": "now-2d",
+    "to": "now"
+   },
+   {
+    "display": "Last 7 days",
+    "from": "now-7d",
+    "to": "now"
+   },
+   {
+    "display": "Last 30 days",
+    "from": "now-30d",
+    "to": "now"
+   },
+   {
+    "display": "Last 90 days",
+    "from": "now-90d",
+    "to": "now"
+   }
+  ],
+  "refresh_intervals": [
+   "1m",
+   "5m",
+   "15m",
+   "1h"
+  ]
+ },
+ "templating": {
+  "list": [
+   {
+    "type": "query",
+    "name": "what",
+    "label": "What",
+    "datasource": {
+     "type": "grafana-postgresql-datasource",
+     "uid": "platform-db"
+    },
+    "query": "SELECT label FROM ops.label WHERE kind = 'pipeline' GROUP BY label ORDER BY min(sort_order)",
+    "definition": "SELECT label FROM ops.label WHERE kind = 'pipeline' GROUP BY label ORDER BY min(sort_order)",
+    "refresh": 1,
+    "sort": 0,
+    "multi": false,
+    "includeAll": true,
+    "allowCustomValue": false,
+    "options": [],
+    "current": {
+     "text": "All",
+     "value": "$__all"
+    },
+    "hide": 0
+   },
+   {
+    "type": "query",
+    "name": "result",
+    "label": "Result",
+    "datasource": {
+     "type": "grafana-postgresql-datasource",
+     "uid": "platform-db"
+    },
+    "query": "SELECT unnest(ARRAY['Done', 'Nothing new', 'Running', 'Failed'])",
+    "definition": "SELECT unnest(ARRAY['Done', 'Nothing new', 'Running', 'Failed'])",
+    "refresh": 1,
+    "sort": 0,
+    "multi": false,
+    "includeAll": true,
+    "allowCustomValue": false,
+    "options": [],
+    "current": {
+     "text": "All",
+     "value": "$__all"
+    },
+    "hide": 0
+   }
+  ]
+ },
+ "annotations": {
+  "list": []
+ },
+ "panels": [
+  {
+   "type": "marcusolsson-dynamictext-panel",
+   "title": "",
+   "description": "What the page Updates says, in one sentence.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "platform-db"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "platform-db"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT CASE WHEN count(*) = 0 THEN 'Nothing has been copied from the HR system yet. That starts with the first load.' WHEN (SELECT coalesce(max(heartbeat_at) < now() - interval '5 minutes', false) FROM ops.capture_status) THEN 'The service that copies changes from the HR system was last heard of <b>' || CASE WHEN max(heartbeat_at) IS NULL THEN 'never' WHEN EXTRACT(EPOCH FROM now() - max(heartbeat_at)) < 90 THEN 'just now' WHEN EXTRACT(EPOCH FROM now() - max(heartbeat_at)) < 5400 THEN round(EXTRACT(EPOCH FROM now() - max(heartbeat_at)) / 60) || ' minutes ago' WHEN EXTRACT(EPOCH FROM now() - max(heartbeat_at)) < 172800 THEN round(EXTRACT(EPOCH FROM now() - max(heartbeat_at)) / 3600) || ' hours ago' ELSE round(EXTRACT(EPOCH FROM now() - max(heartbeat_at)) / 86400) || ' days ago' END || '</b>. When it is back, it goes on where it stopped.' ELSE 'Every change in the HR system is copied within seconds, and added to the history every hour.' END AS lead FROM ops.capture_status"
+    }
+   ],
+   "gridPos": {
+    "x": 0,
+    "y": 0,
+    "w": 24,
+    "h": 3
+   },
+   "fieldConfig": {
+    "defaults": {},
+    "overrides": []
+   },
+   "options": {
+    "renderMode": "allRows",
+    "content": "{{#each data}}<div class=\"lh-head\"><h1 class=\"lh-title\">Updates</h1> {{#if only}}<span class=\"lh-only\">Only <b>{{only}}</b><a href=\"{{everybody}}\">Show all companies</a></span>{{/if}}</div> <p class=\"lh-lead\">{{{lead}}}</p>{{/each}}",
+    "defaultContent": "<p class=\"lh-empty\">No data yet</p>",
+    "editor": {
+     "language": "html",
+     "format": "auto"
+    },
+    "editors": [],
+    "wrap": true,
+    "helpers": "",
+    "afterRender": "",
+    "styles": "",
+    "status": "",
+    "externalStyles": [],
+    "contentPartials": []
+   },
+   "transparent": true,
+   "id": 1
+  },
+  {
+   "type": "marcusolsson-dynamictext-panel",
+   "title": "Last sign of life",
+   "description": "The service that watches the HR system reports every few seconds, also when nobody changes anything.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "platform-db"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "platform-db"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT CASE WHEN count(*) = 0 THEN '\u2013' ELSE upper(left(CASE WHEN max(heartbeat_at) IS NULL THEN 'never' WHEN EXTRACT(EPOCH FROM now() - max(heartbeat_at)) < 90 THEN 'just now' WHEN EXTRACT(EPOCH FROM now() - max(heartbeat_at)) < 5400 THEN round(EXTRACT(EPOCH FROM now() - max(heartbeat_at)) / 60) || ' minutes ago' WHEN EXTRACT(EPOCH FROM now() - max(heartbeat_at)) < 172800 THEN round(EXTRACT(EPOCH FROM now() - max(heartbeat_at)) / 3600) || ' hours ago' ELSE round(EXTRACT(EPOCH FROM now() - max(heartbeat_at)) / 86400) || ' days ago' END, 1)) || substr(CASE WHEN max(heartbeat_at) IS NULL THEN 'never' WHEN EXTRACT(EPOCH FROM now() - max(heartbeat_at)) < 90 THEN 'just now' WHEN EXTRACT(EPOCH FROM now() - max(heartbeat_at)) < 5400 THEN round(EXTRACT(EPOCH FROM now() - max(heartbeat_at)) / 60) || ' minutes ago' WHEN EXTRACT(EPOCH FROM now() - max(heartbeat_at)) < 172800 THEN round(EXTRACT(EPOCH FROM now() - max(heartbeat_at)) / 3600) || ' hours ago' ELSE round(EXTRACT(EPOCH FROM now() - max(heartbeat_at)) / 86400) || ' days ago' END, 2) END AS value, CASE WHEN (SELECT coalesce(max(heartbeat_at) < now() - interval '5 minutes', false) FROM ops.capture_status) THEN 'bad' END AS tone, CASE WHEN count(*) = 0 THEN 'The service hasn''t started yet.' WHEN max(last_event_at) IS NULL THEN 'from the HR system. Nobody has changed anything there yet.' ELSE 'from the HR system. The newest change there: ' || CASE WHEN max(last_event_at) IS NULL THEN 'never' WHEN EXTRACT(EPOCH FROM now() - max(last_event_at)) < 90 THEN 'just now' WHEN EXTRACT(EPOCH FROM now() - max(last_event_at)) < 5400 THEN round(EXTRACT(EPOCH FROM now() - max(last_event_at)) / 60) || ' minutes ago' WHEN EXTRACT(EPOCH FROM now() - max(last_event_at)) < 172800 THEN round(EXTRACT(EPOCH FROM now() - max(last_event_at)) / 3600) || ' hours ago' ELSE round(EXTRACT(EPOCH FROM now() - max(last_event_at)) / 86400) || ' days ago' END || '.' END AS note FROM ops.capture_status"
+    }
+   ],
+   "gridPos": {
+    "x": 0,
+    "y": 3,
+    "w": 6,
+    "h": 5
+   },
+   "fieldConfig": {
+    "defaults": {},
+    "overrides": []
+   },
+   "options": {
+    "renderMode": "allRows",
+    "content": "{{#each data}}<div class=\"lh-kpi {{tone}}\"><div class=\"lh-value\">{{value}}</div> {{#if share}}<div class=\"lh-meter\"><i style=\"width:{{share}}%\"></i></div>{{/if}} <div class=\"lh-note\">{{note}}</div></div>{{/each}}",
+    "defaultContent": "<p class=\"lh-empty small\">No data yet</p>",
+    "editor": {
+     "language": "html",
+     "format": "auto"
+    },
+    "editors": [],
+    "wrap": true,
+    "helpers": "",
+    "afterRender": "",
+    "styles": "",
+    "status": "",
+    "externalStyles": [],
+    "contentPartials": []
+   },
+   "id": 2
+  },
+  {
+   "type": "marcusolsson-dynamictext-panel",
+   "title": "Waiting to be added",
+   "description": "Copied from the HR system, and picked up by the next hourly update.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "platform-db"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "platform-db"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "WITH f AS (SELECT (SELECT coalesce(sum(inserts + updates + deletes), 0) FROM ops.capture_batch b WHERE NOT EXISTS (SELECT 1 FROM ops.loaded_file f WHERE f.path = b.path) AND written_at > now() - interval '30 days') AS waiting) SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM ops.capture_status) THEN '\u2013' ELSE to_char(waiting, 'FM999,999,999,990') END AS value, CASE WHEN NOT EXISTS (SELECT 1 FROM ops.capture_status) THEN 'Nothing has been copied yet.' WHEN NOT EXISTS (SELECT 1 FROM ops.capture_batch) THEN 'No change has come in yet.' WHEN waiting = 0 AND (SELECT coalesce(max(heartbeat_at) < now() - interval '5 minutes', false) FROM ops.capture_status) THEN 'Every change we have copied is in the history. Newer ones come when the copying service is back.' WHEN waiting = 0 THEN 'Every change is in the history.' WHEN waiting = 1 THEN 'change. The next update picks it up.' ELSE 'changes. The next update picks them up.' END AS note FROM f"
+    }
+   ],
+   "gridPos": {
+    "x": 6,
+    "y": 3,
+    "w": 6,
+    "h": 5
+   },
+   "fieldConfig": {
+    "defaults": {},
+    "overrides": []
+   },
+   "options": {
+    "renderMode": "allRows",
+    "content": "{{#each data}}<div class=\"lh-kpi {{tone}}\"><div class=\"lh-value\">{{value}}</div> {{#if share}}<div class=\"lh-meter\"><i style=\"width:{{share}}%\"></i></div>{{/if}} <div class=\"lh-note\">{{note}}</div></div>{{/each}}",
+    "defaultContent": "<p class=\"lh-empty small\">No data yet</p>",
+    "editor": {
+     "language": "html",
+     "format": "auto"
+    },
+    "editors": [],
+    "wrap": true,
+    "helpers": "",
+    "afterRender": "",
+    "styles": "",
+    "status": "",
+    "externalStyles": [],
+    "contentPartials": []
+   },
+   "id": 3
+  },
+  {
+   "type": "marcusolsson-dynamictext-panel",
+   "title": "Changes in 24 hours",
+   "description": "Records that people added, changed or removed in the HR system in the last 24 hours.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "platform-db"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "platform-db"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM ops.capture_status) THEN '\u2013' ELSE to_char(coalesce(sum(inserts + updates + deletes), 0), 'FM999,999,999,990') END AS value, coalesce(sum(inserts + updates + deletes), 0) = 0 AS quiet, CASE WHEN NOT EXISTS (SELECT 1 FROM ops.capture_status) THEN 'Nothing has been copied yet.' WHEN coalesce(sum(inserts + updates + deletes), 0) = 0 THEN 'Nobody changed anything in the HR system.' ELSE to_char(sum(inserts), 'FM999,999,999,990') || ' added, ' || to_char(sum(updates), 'FM999,999,999,990') || ' changed, ' || to_char(sum(deletes), 'FM999,999,999,990') || ' removed.' END AS note FROM ops.capture_batch WHERE written_at > now() - interval '24 hours'"
+    }
+   ],
+   "gridPos": {
+    "x": 12,
+    "y": 3,
+    "w": 6,
+    "h": 5
+   },
+   "fieldConfig": {
+    "defaults": {},
+    "overrides": []
+   },
+   "options": {
+    "renderMode": "allRows",
+    "content": "{{#each data}}{{#if quiet}}<div class=\"lh-kpi {{tone}}\"><div class=\"lh-value\">{{value}}</div> {{#if share}}<div class=\"lh-meter\"><i style=\"width:{{share}}%\"></i></div>{{/if}} <div class=\"lh-note\">{{note}}</div></div>{{else}}<div><a class=\"lh-kpi {{tone}}\" href=\"#What changes most\"><div class=\"lh-value\">{{value}}</div> {{#if share}}<div class=\"lh-meter\"><i style=\"width:{{share}}%\"></i></div>{{/if}} <div class=\"lh-note\">{{note}}</div></a></div>{{/if}}{{/each}}",
+    "defaultContent": "<p class=\"lh-empty small\">No data yet</p>",
+    "editor": {
+     "language": "html",
+     "format": "auto"
+    },
+    "editors": [],
+    "wrap": true,
+    "helpers": "",
+    "afterRender": "",
+    "styles": "",
+    "status": "",
+    "externalStyles": [],
+    "contentPartials": []
+   },
+   "id": 4
+  },
+  {
+   "type": "marcusolsson-dynamictext-panel",
+   "title": "Updates that failed",
+   "description": "In the last 24 hours. The steps after a failed one don't run, and the next update continues where this one stopped.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "platform-db"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "platform-db"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "WITH f AS (SELECT count(*) FILTER (WHERE layer = 'dag' AND status = 'failed') AS runs, count(*) FILTER (WHERE layer <> 'dag' AND status = 'failed') AS steps, count(*) FILTER (WHERE layer = 'dag') AS everything FROM ops.job_run WHERE finished_at > now() - interval '24 hours') SELECT runs AS value, CASE WHEN runs > 0 THEN 'bad' END AS tone, runs + steps = 0 AS quiet, CASE WHEN runs > 0 THEN 'of ' || everything || ' in the last 24 hours. The list below says why.' WHEN steps = 1 THEN 'in the last 24 hours. But 1 single step did, and the list below says why.' WHEN steps > 1 THEN 'in the last 24 hours. But ' || steps || ' single steps did, and the list below says why.' WHEN everything = 0 THEN 'Nothing ran in the last 24 hours.' ELSE 'of ' || everything || ' in the last 24 hours.' END AS note FROM f"
+    }
+   ],
+   "gridPos": {
+    "x": 18,
+    "y": 3,
+    "w": 6,
+    "h": 5
+   },
+   "fieldConfig": {
+    "defaults": {},
+    "overrides": []
+   },
+   "options": {
+    "renderMode": "allRows",
+    "content": "{{#each data}}{{#if quiet}}<div class=\"lh-kpi {{tone}}\"><div class=\"lh-value\">{{value}}</div> {{#if share}}<div class=\"lh-meter\"><i style=\"width:{{share}}%\"></i></div>{{/if}} <div class=\"lh-note\">{{note}}</div></div>{{else}}<div><a class=\"lh-kpi {{tone}}\" href=\"#What went wrong\"><div class=\"lh-value\">{{value}}</div> {{#if share}}<div class=\"lh-meter\"><i style=\"width:{{share}}%\"></i></div>{{/if}} <div class=\"lh-note\">{{note}}</div></a></div>{{/if}}{{/each}}",
+    "defaultContent": "<p class=\"lh-empty small\">No data yet</p>",
+    "editor": {
+     "language": "html",
+     "format": "auto"
+    },
+    "editors": [],
+    "wrap": true,
+    "helpers": "",
+    "afterRender": "",
+    "styles": "",
+    "status": "",
+    "externalStyles": [],
+    "contentPartials": []
+   },
+   "id": 5
+  },
+  {
+   "type": "timeseries",
+   "title": "What changed in the HR system",
+   "description": "Records that people added, changed or removed there.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "platform-db"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "platform-db"
+     },
+     "format": "time_series",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT $__timeGroup(written_at, $__interval, 0) AS time, sum(inserts) AS \"Added\" FROM ops.capture_batch WHERE $__timeFilter(written_at) GROUP BY 1 ORDER BY 1"
+    },
+    {
+     "refId": "B",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "platform-db"
+     },
+     "format": "time_series",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT $__timeGroup(written_at, $__interval, 0) AS time, sum(updates) AS \"Changed\" FROM ops.capture_batch WHERE $__timeFilter(written_at) GROUP BY 1 ORDER BY 1"
+    },
+    {
+     "refId": "C",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "platform-db"
+     },
+     "format": "time_series",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT $__timeGroup(written_at, $__interval, 0) AS time, sum(deletes) AS \"Removed\" FROM ops.capture_batch WHERE $__timeFilter(written_at) GROUP BY 1 ORDER BY 1"
+    }
+   ],
+   "gridPos": {
+    "x": 0,
+    "y": 8,
+    "w": 14,
+    "h": 10
+   },
+   "interval": "30m",
+   "fieldConfig": {
+    "defaults": {
+     "unit": "locale",
+     "min": 0,
+     "noValue": "No changes were copied in this period",
+     "custom": {
+      "drawStyle": "bars",
+      "lineWidth": 0,
+      "fillOpacity": 100,
+      "showPoints": "never",
+      "spanNulls": true,
+      "axisSoftMin": 0,
+      "axisBorderShow": false,
+      "barWidthFactor": 0.7,
+      "stacking": {
+       "mode": "normal",
+       "group": "A"
+      }
+     },
+     "color": {
+      "mode": "fixed",
+      "fixedColor": "#00919f"
+     },
+     "decimals": 0
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Chose a plan"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#00919f"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Said no"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#cf7f00"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Still deciding"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#6d5ae6"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Missed the deadline"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#d9567c"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Enough"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#00919f"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Too low"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#d9567c"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "No allowance"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#7d8f96"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Company pays"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#00919f"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Employee pays"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#cf7f00"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Added"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#00919f"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Changed"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#cf7f00"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Removed"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#6d5ae6"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Running"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#00919f"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Waiting"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#cf7f00"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Answered"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#00919f"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Failed"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#d9567c"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Passed"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#00919f"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Scheduler"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#cf7f00"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Platform log"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#00919f"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "List of tables"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#6d5ae6"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "HR system"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#3f8fe0"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "legend": {
+     "showLegend": true,
+     "displayMode": "list",
+     "placement": "bottom"
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "id": 6
+  },
+  {
+   "type": "marcusolsson-dynamictext-panel",
+   "title": "What changes most",
+   "description": "In the period chosen above.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "platform-db"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "platform-db"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT coalesce(l.label, table_name) AS name, coalesce(round(100.0 * (sum(inserts + updates + deletes)) / nullif(max(sum(inserts + updates + deletes)) OVER (), 0)), 0) AS share, to_char(sum(inserts + updates + deletes), 'FM999,999,999,990') AS label FROM ops.capture_batch LEFT JOIN ops.label l ON l.kind = 'table' AND l.name = table_name WHERE $__timeFilter(written_at) GROUP BY 1 HAVING sum(inserts + updates + deletes) > 0 ORDER BY sum(inserts + updates + deletes) DESC LIMIT 7"
+    }
+   ],
+   "gridPos": {
+    "x": 14,
+    "y": 8,
+    "w": 10,
+    "h": 10
+   },
+   "fieldConfig": {
+    "defaults": {},
+    "overrides": []
+   },
+   "options": {
+    "renderMode": "allRows",
+    "content": "<div class=\"lh-bars\">{{#each data}}{{#if remark}}<p class=\"lh-remark\">{{remark}}</p>{{/if}} <div class=\"lh-bar\"><span>{{name}}</span><b>{{label}}</b><small>{{note}}</small> <div class=\"lh-track\"><i class=\"{{tint}}\" style=\"width:{{share}}%\"></i></div></div>{{/each}}</div>",
+    "defaultContent": "<p class=\"lh-empty small\">No changes were copied in this period</p>",
+    "editor": {
+     "language": "html",
+     "format": "auto"
+    },
+    "editors": [],
+    "wrap": true,
+    "helpers": "",
+    "afterRender": "",
+    "styles": "",
+    "status": "",
+    "externalStyles": [],
+    "contentPartials": []
+   },
+   "id": 7
+  },
+  {
+   "type": "table",
+   "title": "Latest updates",
+   "description": "One line per update, the newest first. \"Records\" counts each record once, where it comes in. When everything is copied again, that is all of them, also those that stayed the same. The list below has what every step wrote. Click on the name to see the run in Airflow.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "platform-db"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "platform-db"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT * FROM (SELECT r.started_at AS \"Started\", coalesce(l.label, r.pipeline) AS \"What\", CASE WHEN r.status = 'success' AND (NOT EXISTS (SELECT 1 FROM ops.job_run w WHERE w.airflow_run_id = r.airflow_run_id AND w.layer <> 'dag') OR coalesce(s.changed, 0) = 0 AND r.pipeline IN ('hr_history', 'plan_feed', 'recommendations')) THEN 'Nothing new' ELSE CASE r.status WHEN 'success' THEN 'Done' WHEN 'skipped' THEN 'Nothing new' WHEN 'running' THEN 'Running' ELSE 'Failed' END END AS \"Result\", CASE WHEN (r.duration_s) IS NOT NULL THEN lpad(greatest(round((r.duration_s)::numeric), 1)::int::text, 8, '0') || '|' || CASE WHEN greatest(round((r.duration_s)::numeric), 1)::int < 60 THEN greatest(round((r.duration_s)::numeric), 1)::int || ' s' WHEN greatest(round((r.duration_s)::numeric), 1)::int < 3600 THEN greatest(round((r.duration_s)::numeric), 1)::int / 60 || ' min ' || greatest(round((r.duration_s)::numeric), 1)::int % 60 || ' s' ELSE greatest(round((r.duration_s)::numeric), 1)::int / 3600 || ' h ' || greatest(round((r.duration_s)::numeric), 1)::int % 3600 / 60 || ' min' END END AS \"Took\", CASE WHEN (u.seconds) IS NOT NULL THEN lpad(greatest(round((u.seconds)::numeric), 1)::int::text, 8, '0') || '|' || CASE WHEN greatest(round((u.seconds)::numeric), 1)::int < 60 THEN greatest(round((u.seconds)::numeric), 1)::int || ' s' WHEN greatest(round((u.seconds)::numeric), 1)::int < 3600 THEN greatest(round((u.seconds)::numeric), 1)::int / 60 || ' min ' || greatest(round((u.seconds)::numeric), 1)::int % 60 || ' s' ELSE greatest(round((u.seconds)::numeric), 1)::int / 3600 || ' h ' || greatest(round((u.seconds)::numeric), 1)::int % 3600 / 60 || ' min' END END AS \"Usually takes\", CASE WHEN r.pipeline IN ('hr_history', 'plan_feed', 'recommendations', 'load_history') THEN coalesce(s.changed, 0) END AS \"Records\", coalesce('dags/' || replace(r.airflow_run_id, '/', '/runs/'), 'dags') AS run FROM (SELECT id, pipeline, airflow_run_id, status, started_at, duration_s FROM ops.job_run WHERE layer = 'dag' UNION ALL SELECT max(id), substr(split_part(airflow_run_id, '/', 1), 5), airflow_run_id, 'running', min(started_at), EXTRACT(EPOCH FROM now() - min(started_at)) FROM ops.job_run s WHERE airflow_run_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM ops.job_run e WHERE e.airflow_run_id = s.airflow_run_id AND e.layer = 'dag') GROUP BY airflow_run_id HAVING max(coalesce(finished_at, started_at)) > now() - interval '2 hours') r LEFT JOIN ops.label l ON l.kind = 'pipeline' AND l.name = r.pipeline LEFT JOIN (SELECT pipeline, percentile_cont(0.5) WITHIN GROUP (ORDER BY duration_s) AS seconds FROM ops.job_run e WHERE layer = 'dag' AND finished_at > now() - interval '30 days' AND EXISTS (SELECT 1 FROM ops.job_run w WHERE w.airflow_run_id = e.airflow_run_id AND w.layer <> 'dag') GROUP BY pipeline) u USING (pipeline) LEFT JOIN LATERAL (SELECT sum(rows_inserted + rows_updated + rows_deleted) AS changed FROM ops.job_run j WHERE j.airflow_run_id = r.airflow_run_id AND (j.layer = 'bronze' OR j.table_name = 'plan_recommendations' AND j.layer = 'gold')) s ON true WHERE $__timeFilter(r.started_at)) t WHERE \"What\" = ANY(ARRAY[${what:sqlstring}]::text[]) AND \"Result\" = ANY(ARRAY[${result:sqlstring}]::text[]) ORDER BY \"Started\" DESC LIMIT 200"
+    }
+   ],
+   "gridPos": {
+    "x": 0,
+    "y": 18,
+    "w": 24,
+    "h": 15
+   },
+   "fieldConfig": {
+    "defaults": {
+     "noValue": "No update to show",
+     "custom": {
+      "align": "auto",
+      "filterable": false,
+      "minWidth": 80,
+      "wrapHeaderText": false
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Result"
+      },
+      "properties": [
+       {
+        "id": "mappings",
+        "value": [
+         {
+          "type": "value",
+          "options": {
+           "Done": {
+            "color": "#01535a",
+            "text": "Done",
+            "index": 0
+           },
+           "Nothing new": {
+            "color": "#4f646c",
+            "text": "Nothing new",
+            "index": 1
+           },
+           "Running": {
+            "color": "#6d5ae6",
+            "text": "Running",
+            "index": 2
+           },
+           "Failed": {
+            "color": "#a23544",
+            "text": "Failed",
+            "index": 3
+           },
+           "Equal": {
+            "color": "#01535a",
+            "text": "Equal",
+            "index": 4
+           },
+           "Different": {
+            "color": "#a23544",
+            "text": "Different",
+            "index": 5
+           },
+           "Warning": {
+            "color": "#7d4a00",
+            "text": "Warning",
+            "index": 6
+           },
+           "Yes": {
+            "color": "#01535a",
+            "text": "Yes",
+            "index": 7
+           },
+           "Not yet": {
+            "color": "#a23544",
+            "text": "Not yet",
+            "index": 8
+           },
+           "No longer checked": {
+            "color": "#4f646c",
+            "text": "No longer checked",
+            "index": 9
+           }
+          }
+         }
+        ]
+       },
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "color-text"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Took"
+      },
+      "properties": [
+       {
+        "id": "mappings",
+        "value": [
+         {
+          "type": "regex",
+          "options": {
+           "pattern": "/^\\d+\\|/",
+           "result": {
+            "text": "",
+            "index": 0
+           }
+          }
+         }
+        ]
+       },
+       {
+        "id": "custom.align",
+        "value": "right"
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Usually takes"
+      },
+      "properties": [
+       {
+        "id": "mappings",
+        "value": [
+         {
+          "type": "regex",
+          "options": {
+           "pattern": "/^\\d+\\|/",
+           "result": {
+            "text": "",
+            "index": 0
+           }
+          }
+         }
+        ]
+       },
+       {
+        "id": "custom.align",
+        "value": "right"
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "What"
+      },
+      "properties": [
+       {
+        "id": "links",
+        "value": [
+         {
+          "title": "Open in the schedule, with the log",
+          "url": "http://localhost:8080/${__data.fields.run:raw}",
+          "targetBlank": true
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "run"
+      },
+      "properties": [
+       {
+        "id": "custom.hidden",
+        "value": true
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Started"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "time:D MMM, HH:mm"
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Records"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "locale"
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "What"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 250
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Started"
+      },
+      "properties": [
+       {
+        "id": "custom.minWidth",
+        "value": 115
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Result"
+      },
+      "properties": [
+       {
+        "id": "custom.minWidth",
+        "value": 100
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Took"
+      },
+      "properties": [
+       {
+        "id": "custom.minWidth",
+        "value": 100
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Usually takes"
+      },
+      "properties": [
+       {
+        "id": "custom.minWidth",
+        "value": 110
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Records"
+      },
+      "properties": [
+       {
+        "id": "custom.minWidth",
+        "value": 100
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Records"
+      },
+      "properties": [
+       {
+        "id": "noValue",
+        "value": "\u2013"
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Usually takes"
+      },
+      "properties": [
+       {
+        "id": "noValue",
+        "value": "\u2013"
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "showHeader": true,
+    "cellHeight": "sm",
+    "enablePagination": true
+   },
+   "id": 8
+  },
+  {
+   "type": "table",
+   "title": "Step by step",
+   "description": "What every step did the last time. Each step takes the result of the one before. It can write far more records than came in: an insurer sends a few lines of prices for a plan, and we make one price for each age and region from them.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "platform-db"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "platform-db"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT \"What\", \"Step\", \"Result\", \"Finished\", CASE WHEN (seconds) IS NOT NULL THEN lpad(greatest(round((seconds)::numeric), 1)::int::text, 8, '0') || '|' || CASE WHEN greatest(round((seconds)::numeric), 1)::int < 60 THEN greatest(round((seconds)::numeric), 1)::int || ' s' WHEN greatest(round((seconds)::numeric), 1)::int < 3600 THEN greatest(round((seconds)::numeric), 1)::int / 60 || ' min ' || greatest(round((seconds)::numeric), 1)::int % 60 || ' s' ELSE greatest(round((seconds)::numeric), 1)::int / 3600 || ' h ' || greatest(round((seconds)::numeric), 1)::int % 3600 / 60 || ' min' END END AS \"Took\", \"Records written\" FROM (SELECT coalesce(p.label, pipeline) AS \"What\", coalesce(s.label, layer) AS \"Step\", CASE WHEN bool_or(status = 'failed') THEN 'Failed' WHEN bool_and(status = 'skipped') THEN 'Nothing new' ELSE 'Done' END AS \"Result\", max(finished_at) AS \"Finished\", (SELECT coalesce(EXTRACT(EPOCH FROM sum(upper(at_work) - lower(at_work))), 0) FROM unnest(range_agg(tstzrange(started_at, CASE WHEN finished_at < started_at THEN started_at ELSE finished_at END))) at_work) AS seconds, sum(rows_inserted + rows_updated + rows_deleted) AS \"Records written\", p.sort_order AS first, s.sort_order AS second FROM (SELECT DISTINCT ON (pipeline, layer, table_name) * FROM ops.job_run WHERE finished_at IS NOT NULL AND layer <> 'dag' ORDER BY pipeline, layer, table_name, id DESC) j LEFT JOIN ops.label p ON p.kind = 'pipeline' AND p.name = pipeline LEFT JOIN ops.label s ON s.kind = 'step' AND s.name = layer WHERE coalesce(p.label, pipeline) = ANY(ARRAY[${what:sqlstring}]::text[]) GROUP BY 1, 2, p.sort_order, s.sort_order) t WHERE \"Result\" = ANY(ARRAY[${result:sqlstring}]::text[]) ORDER BY first, second"
+    }
+   ],
+   "gridPos": {
+    "x": 0,
+    "y": 33,
+    "w": 24,
+    "h": 15
+   },
+   "fieldConfig": {
+    "defaults": {
+     "noValue": "No step to show",
+     "custom": {
+      "align": "auto",
+      "filterable": false,
+      "minWidth": 80,
+      "wrapHeaderText": false
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Result"
+      },
+      "properties": [
+       {
+        "id": "mappings",
+        "value": [
+         {
+          "type": "value",
+          "options": {
+           "Done": {
+            "color": "#01535a",
+            "text": "Done",
+            "index": 0
+           },
+           "Nothing new": {
+            "color": "#4f646c",
+            "text": "Nothing new",
+            "index": 1
+           },
+           "Running": {
+            "color": "#6d5ae6",
+            "text": "Running",
+            "index": 2
+           },
+           "Failed": {
+            "color": "#a23544",
+            "text": "Failed",
+            "index": 3
+           },
+           "Equal": {
+            "color": "#01535a",
+            "text": "Equal",
+            "index": 4
+           },
+           "Different": {
+            "color": "#a23544",
+            "text": "Different",
+            "index": 5
+           },
+           "Warning": {
+            "color": "#7d4a00",
+            "text": "Warning",
+            "index": 6
+           },
+           "Yes": {
+            "color": "#01535a",
+            "text": "Yes",
+            "index": 7
+           },
+           "Not yet": {
+            "color": "#a23544",
+            "text": "Not yet",
+            "index": 8
+           },
+           "No longer checked": {
+            "color": "#4f646c",
+            "text": "No longer checked",
+            "index": 9
+           }
+          }
+         }
+        ]
+       },
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "color-text"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Took"
+      },
+      "properties": [
+       {
+        "id": "mappings",
+        "value": [
+         {
+          "type": "regex",
+          "options": {
+           "pattern": "/^\\d+\\|/",
+           "result": {
+            "text": "",
+            "index": 0
+           }
+          }
+         }
+        ]
+       },
+       {
+        "id": "custom.align",
+        "value": "right"
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Finished"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "time:D MMM, HH:mm"
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Records written"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "locale"
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "What"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 190
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Step"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 190
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Result"
+      },
+      "properties": [
+       {
+        "id": "custom.minWidth",
+        "value": 100
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Finished"
+      },
+      "properties": [
+       {
+        "id": "custom.minWidth",
+        "value": 115
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Took"
+      },
+      "properties": [
+       {
+        "id": "custom.minWidth",
+        "value": 100
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Records written"
+      },
+      "properties": [
+       {
+        "id": "custom.minWidth",
+        "value": 115
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "showHeader": true,
+    "cellHeight": "sm",
+    "enablePagination": true
+   },
+   "id": 9
+  },
+  {
+   "type": "table",
+   "title": "What went wrong",
+   "description": "Steps that failed in the chosen period. Most of them succeed when they are tried again: then the last column says yes.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "platform-db"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "platform-db"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT finished_at AS \"When\", coalesce(p.label, pipeline) AS \"What\", coalesce(s.label, layer) AS \"Step\", CASE WHEN f.layer = 'dag' THEN '' ELSE coalesce(t.label, upper(left(replace(regexp_replace(table_name, '^.*[.](mrt_|snp_)?', ''), '_', ' '), 1)) || substr(replace(regexp_replace(table_name, '^.*[.](mrt_|snp_)?', ''), '_', ' '), 2)) END AS \"Data\", CASE WHEN f.layer = 'dag' AND message = 'timed_out' THEN 'It took too long and was stopped.' WHEN f.layer = 'dag' THEN 'A step ended before it could write down why. Its log in Airflow says more: click on the name.' WHEN message = 'Stopped without a report' THEN 'It was stopped from outside: there was too little memory, or Docker or the laptop was switched off.' WHEN message LIKE 'RuntimeError: dbt build failed: %' THEN 'These report checks failed: ' || replace(replace(substr(message, 33), 'assert_', ''), '_', ' ') WHEN message LIKE '% records differ. %' THEN substring(message FROM '([0-9]+) (records|versions) ') || CASE WHEN substring(message FROM '([0-9]+) (records|versions) ') = '1' THEN ' record' ELSE ' records' END || ' differed from the HR system. The page Accuracy shows the last comparison.' WHEN message LIKE '% versions break the history rules. %' THEN substring(message FROM '([0-9]+) (records|versions) ') || CASE WHEN substring(message FROM '([0-9]+) (records|versions) ') = '1' THEN ' version' ELSE ' versions' END || ' broke the rules of the history. The page Accuracy shows the last check.' WHEN message LIKE 'py4j%' THEN 'Spark stopped with an error: ' || left(regexp_replace(split_part(regexp_replace(message, '^.*(Caused by: |calling o\\d+\\.\\w+\\.\\s*: )', ''), chr(10), 1), '^([A-Za-z0-9_.]+(Error|Exception): )+', ''), 300) ELSE upper(left(regexp_replace(coalesce(message, ''), '^[A-Za-z.]+(Error|Exception): ', ''), 1)) || substr(regexp_replace(coalesce(message, ''), '^[A-Za-z.]+(Error|Exception): ', ''), 2) END AS \"Why\", CASE WHEN EXISTS (SELECT 1 FROM ops.job_run n WHERE n.pipeline = f.pipeline AND n.layer = f.layer AND n.table_name = f.table_name AND n.id > f.id AND n.status IN ('success', 'skipped')) THEN 'Yes' ELSE 'Not yet' END AS \"Solved?\", coalesce('dags/' || replace(airflow_run_id, '/', '/runs/'), 'dags') AS run FROM (SELECT * FROM ops.job_run j WHERE status = 'failed' AND (layer <> 'dag' OR NOT EXISTS ( SELECT 1 FROM ops.job_run s WHERE s.airflow_run_id = j.airflow_run_id AND s.status = 'failed' AND s.layer <> 'dag'))) f LEFT JOIN ops.label p ON p.kind = 'pipeline' AND p.name = pipeline LEFT JOIN ops.label s ON s.kind = 'step' AND s.name = layer LEFT JOIN ops.label t ON t.kind IN ('table', 'check') AND t.name IN (table_name, split_part(table_name, '.', 2)) WHERE $__timeFilter(started_at) AND coalesce(p.label, pipeline) = ANY(ARRAY[${what:sqlstring}]::text[]) ORDER BY f.id DESC LIMIT 100"
+    }
+   ],
+   "gridPos": {
+    "x": 0,
+    "y": 48,
+    "w": 24,
+    "h": 9
+   },
+   "fieldConfig": {
+    "defaults": {
+     "noValue": "Nothing went wrong in this period",
+     "custom": {
+      "align": "auto",
+      "filterable": false,
+      "minWidth": 80,
+      "wrapHeaderText": true
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Solved?"
+      },
+      "properties": [
+       {
+        "id": "mappings",
+        "value": [
+         {
+          "type": "value",
+          "options": {
+           "Done": {
+            "color": "#01535a",
+            "text": "Done",
+            "index": 0
+           },
+           "Nothing new": {
+            "color": "#4f646c",
+            "text": "Nothing new",
+            "index": 1
+           },
+           "Running": {
+            "color": "#6d5ae6",
+            "text": "Running",
+            "index": 2
+           },
+           "Failed": {
+            "color": "#a23544",
+            "text": "Failed",
+            "index": 3
+           },
+           "Equal": {
+            "color": "#01535a",
+            "text": "Equal",
+            "index": 4
+           },
+           "Different": {
+            "color": "#a23544",
+            "text": "Different",
+            "index": 5
+           },
+           "Warning": {
+            "color": "#7d4a00",
+            "text": "Warning",
+            "index": 6
+           },
+           "Yes": {
+            "color": "#01535a",
+            "text": "Yes",
+            "index": 7
+           },
+           "Not yet": {
+            "color": "#a23544",
+            "text": "Not yet",
+            "index": 8
+           },
+           "No longer checked": {
+            "color": "#4f646c",
+            "text": "No longer checked",
+            "index": 9
+           }
+          }
+         }
+        ]
+       },
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "color-text"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Step"
+      },
+      "properties": [
+       {
+        "id": "custom.wrapText",
+        "value": true
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Data"
+      },
+      "properties": [
+       {
+        "id": "custom.wrapText",
+        "value": true
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Why"
+      },
+      "properties": [
+       {
+        "id": "custom.wrapText",
+        "value": true
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "What"
+      },
+      "properties": [
+       {
+        "id": "links",
+        "value": [
+         {
+          "title": "Open in the schedule, with the log",
+          "url": "http://localhost:8080/${__data.fields.run:raw}",
+          "targetBlank": true
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "run"
+      },
+      "properties": [
+       {
+        "id": "custom.hidden",
+        "value": true
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "When"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "time:D MMM, HH:mm"
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "When"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 110
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "What"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 165
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Step"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 125
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Data"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 150
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Solved?"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 85
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Why"
+      },
+      "properties": [
+       {
+        "id": "custom.minWidth",
+        "value": 215
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "showHeader": true,
+    "cellHeight": "sm",
+    "enablePagination": true
+   },
+   "id": 10
+  }
+ ]
+}

@@ -1,0 +1,8 @@
+# The full data set. Change a number, run `run.cmd data`, and the workbooks are rebuilt.
+seed: 20261226
+end_date: 2026-12-15          # must be in the past: live changes start after it
+states: [AZ, GA, OH, TX]
+zip_counties_per_state: 150   # real ZIP and county pairs; all of them would give ~65 million prices
+plans_per_state_year: 150
+employers: 150
+employees: 10000

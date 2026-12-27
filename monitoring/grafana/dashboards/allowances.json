@@ -1,0 +1,947 @@
+{
+ "uid": "allowances",
+ "title": "Allowances",
+ "description": "Do companies pay enough?",
+ "tags": [
+  "lakehouse"
+ ],
+ "timezone": "browser",
+ "schemaVersion": 41,
+ "editable": false,
+ "graphTooltip": 0,
+ "refresh": "1m",
+ "time": {
+  "from": "now-24h",
+  "to": "now"
+ },
+ "links": [
+  {
+   "type": "dashboards",
+   "title": "Pages",
+   "tags": [
+    "lakehouse"
+   ],
+   "asDropdown": false
+  }
+ ],
+ "timepicker": {
+  "hidden": true,
+  "quick_ranges": [
+   {
+    "display": "Last hour",
+    "from": "now-1h",
+    "to": "now"
+   },
+   {
+    "display": "Last 6 hours",
+    "from": "now-6h",
+    "to": "now"
+   },
+   {
+    "display": "Last 24 hours",
+    "from": "now-24h",
+    "to": "now"
+   },
+   {
+    "display": "Last 2 days",
+    "from": "now-2d",
+    "to": "now"
+   },
+   {
+    "display": "Last 7 days",
+    "from": "now-7d",
+    "to": "now"
+   },
+   {
+    "display": "Last 30 days",
+    "from": "now-30d",
+    "to": "now"
+   },
+   {
+    "display": "Last 90 days",
+    "from": "now-90d",
+    "to": "now"
+   }
+  ],
+  "refresh_intervals": [
+   "1m",
+   "5m",
+   "15m",
+   "1h"
+  ]
+ },
+ "templating": {
+  "list": [
+   {
+    "type": "query",
+    "name": "company",
+    "label": "Company",
+    "datasource": {
+     "type": "grafana-postgresql-datasource",
+     "uid": "platform-db"
+    },
+    "query": "SELECT DISTINCT company FROM ops.business_figure WHERE topic = 'allowance' UNION SELECT 'No companies yet' WHERE NOT EXISTS (SELECT 1 FROM ops.business_figure) ORDER BY 1",
+    "definition": "SELECT DISTINCT company FROM ops.business_figure WHERE topic = 'allowance' UNION SELECT 'No companies yet' WHERE NOT EXISTS (SELECT 1 FROM ops.business_figure) ORDER BY 1",
+    "refresh": 1,
+    "sort": 0,
+    "multi": false,
+    "includeAll": true,
+    "allowCustomValue": false,
+    "options": [],
+    "current": {
+     "text": "All",
+     "value": "$__all"
+    },
+    "hide": 0
+   },
+   {
+    "type": "query",
+    "name": "first",
+    "label": "Start with",
+    "datasource": {
+     "type": "grafana-postgresql-datasource",
+     "uid": "platform-db"
+    },
+    "query": "SELECT name FROM (VALUES ('Too low', 0), ('Can cost a fine', 1), ('Missing per month', 2), ('Too low next month', 3), ('Largest companies', 4)) AS t (name, place) ORDER BY place",
+    "definition": "SELECT name FROM (VALUES ('Too low', 0), ('Can cost a fine', 1), ('Missing per month', 2), ('Too low next month', 3), ('Largest companies', 4)) AS t (name, place) ORDER BY place",
+    "refresh": 1,
+    "sort": 0,
+    "multi": false,
+    "includeAll": false,
+    "allowCustomValue": false,
+    "options": [],
+    "current": {},
+    "hide": 0
+   }
+  ]
+ },
+ "annotations": {
+  "list": []
+ },
+ "panels": [
+  {
+   "type": "marcusolsson-dynamictext-panel",
+   "title": "",
+   "description": "What the page Allowances says, in one sentence.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "platform-db"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "platform-db"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "WITH f AS (SELECT (SELECT coalesce(sum(value), 0)::numeric FROM ops.business_figure WHERE topic = 'allowance' AND item = 'Too low' AND day = date_trunc('month', now() AT TIME ZONE 'America/Chicago')::date AND company = ANY(ARRAY[${company:sqlstring}]::text[])) AS low, (SELECT coalesce(sum(value), 0)::numeric FROM ops.business_figure WHERE topic = 'allowance' AND day = date_trunc('month', now() AT TIME ZONE 'America/Chicago')::date AND company = ANY(ARRAY[${company:sqlstring}]::text[])) AS everybody, (SELECT coalesce(sum(value), 0)::numeric FROM ops.business_figure WHERE topic = 'allowance' AND item = 'No allowance' AND day = date_trunc('month', now() AT TIME ZONE 'America/Chicago')::date AND company = ANY(ARRAY[${company:sqlstring}]::text[])) AS nothing, (SELECT coalesce(sum(value), 0)::numeric FROM ops.business_figure WHERE topic = 'allowance' AND item = 'Enough' AND day = date_trunc('month', now() AT TIME ZONE 'America/Chicago')::date AND company = ANY(ARRAY[${company:sqlstring}]::text[])) AS enough) SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM ops.business_figure) THEN 'There are no figures yet. The page Overview says how far the first load is.' ELSE 'Companies give employees a monthly allowance to buy their own health insurance. The law calls it enough if the cheapest silver plan near an employee''s home ' || 'costs them no more than this share of their pay: ' || (SELECT string_agg('<b>' || value || '%</b> in ' || plan_year, ', ' ORDER BY plan_year) FROM ops.business_figure WHERE topic = 'allowance_limit') || '. ' || CASE WHEN everybody = 0 THEN 'Nobody is offered insurance this month, so there is nothing to compare.' WHEN enough = everybody THEN 'This month it is enough for everybody.' WHEN low = 0 THEN 'This month nobody''s allowance is too low.' || CASE WHEN nothing > 0 THEN ' ' || to_char(nothing, 'FM999,999,999,990') || CASE WHEN nothing = 1 THEN ' employee gets' ELSE ' employees get' END || ' no allowance at all.' ELSE '' END || CASE WHEN (everybody - enough - low - nothing) > 0 THEN ' ' || 'For ' || to_char((everybody - enough - low - nothing), 'FM999,999,999,990') || CASE WHEN (everybody - enough - low - nothing) = 1 THEN ' employee' ELSE ' employees' END || ' we can''t tell, because a fact is missing or no silver plan is sold near them.' ELSE '' END ELSE 'For <b>' || to_char(low, 'FM999,999,999,990') || '</b> of <b>' || to_char(everybody, 'FM999,999,999,990') || CASE WHEN everybody = 1 THEN ' </b> employee' ELSE ' </b> employees' END || ' it isn''t enough this month.' || CASE WHEN nothing > 0 THEN ' ' || to_char(nothing, 'FM999,999,999,990') || CASE WHEN nothing = 1 THEN ' employee gets' ELSE ' employees get' END || ' no allowance at all.' ELSE '' END || CASE WHEN (everybody - enough - low - nothing) > 0 THEN ' ' || 'For ' || to_char((everybody - enough - low - nothing), 'FM999,999,999,990') || CASE WHEN (everybody - enough - low - nothing) = 1 THEN ' employee' ELSE ' employees' END || ' we can''t tell, because a fact is missing or no silver plan is sold near them.' ELSE '' END END END AS lead, CASE WHEN cardinality(ARRAY[${company:sqlstring}]::text[]) = 1 AND NOT NOT EXISTS (SELECT 1 FROM ops.business_figure) THEN (ARRAY[${company:sqlstring}]::text[])[1] END AS only, '/d/allowances?kiosk&theme=light&var-company=$__all' AS everybody FROM f"
+    }
+   ],
+   "gridPos": {
+    "x": 0,
+    "y": 0,
+    "w": 24,
+    "h": 4
+   },
+   "fieldConfig": {
+    "defaults": {},
+    "overrides": []
+   },
+   "options": {
+    "renderMode": "allRows",
+    "content": "{{#each data}}<div class=\"lh-head\"><h1 class=\"lh-title\">Allowances</h1> {{#if only}}<span class=\"lh-only\">Only <b>{{only}}</b><a href=\"{{everybody}}\">Show all companies</a></span>{{/if}}</div> <p class=\"lh-lead\">{{{lead}}}</p>{{/each}}",
+    "defaultContent": "<p class=\"lh-empty\">No data yet</p>",
+    "editor": {
+     "language": "html",
+     "format": "auto"
+    },
+    "editors": [],
+    "wrap": true,
+    "helpers": "",
+    "afterRender": "",
+    "styles": "",
+    "status": "",
+    "externalStyles": [],
+    "contentPartials": []
+   },
+   "transparent": true,
+   "id": 1
+  },
+  {
+   "type": "marcusolsson-dynamictext-panel",
+   "title": "Too low this month",
+   "description": "Employees who would have to pay more than the law calls affordable.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "platform-db"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "platform-db"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "WITH f AS (SELECT (SELECT coalesce(sum(value), 0)::numeric FROM ops.business_figure WHERE topic = 'allowance' AND item = 'Too low' AND day = date_trunc('month', now() AT TIME ZONE 'America/Chicago')::date AND company = ANY(ARRAY[${company:sqlstring}]::text[])) AS low, (SELECT coalesce(sum(value), 0)::numeric FROM ops.business_figure WHERE topic = 'allowance' AND day = date_trunc('month', now() AT TIME ZONE 'America/Chicago')::date AND company = ANY(ARRAY[${company:sqlstring}]::text[])) AS everybody, (SELECT coalesce(sum(value), 0)::numeric FROM ops.business_figure WHERE topic = 'allowance' AND item = 'No allowance' AND day = date_trunc('month', now() AT TIME ZONE 'America/Chicago')::date AND company = ANY(ARRAY[${company:sqlstring}]::text[])) AS nothing, (SELECT coalesce(sum(value), 0)::numeric FROM ops.business_figure WHERE topic = 'allowance' AND item = 'Enough' AND day = date_trunc('month', now() AT TIME ZONE 'America/Chicago')::date AND company = ANY(ARRAY[${company:sqlstring}]::text[])) AS enough) SELECT CASE WHEN everybody = 0 THEN '\u2013' ELSE to_char(low, 'FM999,999,999,990') END AS value, low = 0 AS quiet, CASE WHEN low > 0 THEN 'warn' END AS tone, coalesce(round(100.0 * (low) / nullif(everybody, 0)), 0) AS share, CASE WHEN everybody = 0 THEN 'Nobody is offered insurance this month.' WHEN enough = everybody THEN 'Everybody gets enough.' WHEN low = 0 THEN trim(CASE WHEN nothing > 0 THEN ' ' || to_char(nothing, 'FM999,999,999,990') || CASE WHEN nothing = 1 THEN ' employee gets' ELSE ' employees get' END || ' no allowance at all.' ELSE '' END || CASE WHEN (everybody - enough - low - nothing) > 0 THEN ' ' || 'For ' || to_char((everybody - enough - low - nothing), 'FM999,999,999,990') || CASE WHEN (everybody - enough - low - nothing) = 1 THEN ' employee' ELSE ' employees' END || ' we can''t tell, because a fact is missing or no silver plan is sold near them.' ELSE '' END) ELSE CASE WHEN everybody = 0 THEN '\u2013' WHEN low > 0 AND 200.0 * low < everybody THEN '<1%' WHEN low < everybody AND 200.0 * low >= 199.0 * everybody THEN '>99%' ELSE round((100.0 * low / everybody)::numeric) || '%' END || ' of all employees' || (SELECT CASE WHEN n > 1 THEN ' at ' || n || ' companies' ELSE '' END FROM (SELECT count(DISTINCT company) AS n FROM ops.business_figure WHERE topic = 'allowance' AND item = 'Too low' AND day = date_trunc('month', now() AT TIME ZONE 'America/Chicago')::date AND company = ANY(ARRAY[${company:sqlstring}]::text[])) c) || '.' END AS note FROM f WHERE NOT NOT EXISTS (SELECT 1 FROM ops.business_figure)"
+    }
+   ],
+   "gridPos": {
+    "x": 0,
+    "y": 4,
+    "w": 6,
+    "h": 5
+   },
+   "fieldConfig": {
+    "defaults": {},
+    "overrides": []
+   },
+   "options": {
+    "renderMode": "allRows",
+    "content": "{{#each data}}{{#if quiet}}<div class=\"lh-kpi {{tone}}\"><div class=\"lh-value\">{{value}}</div> {{#if share}}<div class=\"lh-meter\"><i style=\"width:{{share}}%\"></i></div>{{/if}} <div class=\"lh-note\">{{note}}</div></div>{{else}}<div><a class=\"lh-kpi {{tone}}\" href=\"/d/allowances?kiosk&theme=light&var-first=Too low#Company%20by%20company\"><div class=\"lh-value\">{{value}}</div> {{#if share}}<div class=\"lh-meter\"><i style=\"width:{{share}}%\"></i></div>{{/if}} <div class=\"lh-note\">{{note}}</div></a></div>{{/if}}{{/each}}",
+    "defaultContent": "<p class=\"lh-empty small\">No data yet</p>",
+    "editor": {
+     "language": "html",
+     "format": "auto"
+    },
+    "editors": [],
+    "wrap": true,
+    "helpers": "",
+    "afterRender": "",
+    "styles": "",
+    "status": "",
+    "externalStyles": [],
+    "contentPartials": []
+   },
+   "id": 2
+  },
+  {
+   "type": "marcusolsson-dynamictext-panel",
+   "title": "Can cost a fine",
+   "description": "The tax office can only fine companies with 50 or more employees, and only for their full-time staff.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "platform-db"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "platform-db"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "WITH f AS (SELECT (SELECT coalesce(sum(value), 0)::numeric FROM ops.business_figure WHERE topic = 'allowance_fine' AND day = date_trunc('month', now() AT TIME ZONE 'America/Chicago')::date AND company = ANY(ARRAY[${company:sqlstring}]::text[])) AS fine, (SELECT coalesce(sum(value), 0)::numeric FROM ops.business_figure WHERE topic = 'allowance' AND day = date_trunc('month', now() AT TIME ZONE 'America/Chicago')::date AND company = ANY(ARRAY[${company:sqlstring}]::text[])) AS everybody) SELECT CASE WHEN everybody = 0 THEN '\u2013' ELSE to_char(fine, 'FM999,999,999,990') END AS value, fine = 0 AS quiet, CASE WHEN fine > 0 THEN 'warn' END AS tone, CASE WHEN everybody = 0 THEN 'Nobody is offered insurance this month.' WHEN fine = 0 THEN 'No company with 50 or more employees pays its full-time staff too little.' ELSE CASE WHEN fine = 1 THEN 'employee works' ELSE 'employees work' END || ' full-time at a company with 50 or more employees. Start with these.' END AS note FROM f WHERE NOT NOT EXISTS (SELECT 1 FROM ops.business_figure)"
+    }
+   ],
+   "gridPos": {
+    "x": 6,
+    "y": 4,
+    "w": 6,
+    "h": 5
+   },
+   "fieldConfig": {
+    "defaults": {},
+    "overrides": []
+   },
+   "options": {
+    "renderMode": "allRows",
+    "content": "{{#each data}}{{#if quiet}}<div class=\"lh-kpi {{tone}}\"><div class=\"lh-value\">{{value}}</div> {{#if share}}<div class=\"lh-meter\"><i style=\"width:{{share}}%\"></i></div>{{/if}} <div class=\"lh-note\">{{note}}</div></div>{{else}}<div><a class=\"lh-kpi {{tone}}\" href=\"/d/allowances?kiosk&theme=light&var-first=Can cost a fine#Company%20by%20company\"><div class=\"lh-value\">{{value}}</div> {{#if share}}<div class=\"lh-meter\"><i style=\"width:{{share}}%\"></i></div>{{/if}} <div class=\"lh-note\">{{note}}</div></a></div>{{/if}}{{/each}}",
+    "defaultContent": "<p class=\"lh-empty small\">No data yet</p>",
+    "editor": {
+     "language": "html",
+     "format": "auto"
+    },
+    "editors": [],
+    "wrap": true,
+    "helpers": "",
+    "afterRender": "",
+    "styles": "",
+    "status": "",
+    "externalStyles": [],
+    "contentPartials": []
+   },
+   "id": 3
+  },
+  {
+   "type": "marcusolsson-dynamictext-panel",
+   "title": "Missing on average",
+   "description": "How much more allowance an affected employee would need.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "platform-db"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "platform-db"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "WITH f AS (SELECT (SELECT coalesce(sum(value), 0)::numeric FROM ops.business_figure WHERE topic = 'allowance' AND item = 'Too low' AND day = date_trunc('month', now() AT TIME ZONE 'America/Chicago')::date AND company = ANY(ARRAY[${company:sqlstring}]::text[])) AS low, (SELECT coalesce(sum(value), 0)::numeric FROM ops.business_figure WHERE topic = 'allowance_missing' AND day = date_trunc('month', now() AT TIME ZONE 'America/Chicago')::date AND company = ANY(ARRAY[${company:sqlstring}]::text[])) AS missing, (SELECT coalesce(sum(value), 0)::numeric FROM ops.business_figure WHERE topic = 'allowance' AND day = date_trunc('month', now() AT TIME ZONE 'America/Chicago')::date AND company = ANY(ARRAY[${company:sqlstring}]::text[])) AS everybody) SELECT CASE WHEN everybody = 0 THEN '\u2013' ELSE '$' || to_char(coalesce(missing / nullif(low, 0), 0), 'FM999,999,999,990') END AS value, low = 0 AS quiet, CASE WHEN everybody = 0 THEN 'Nobody is offered insurance this month.' WHEN low = 0 THEN 'Nobody''s allowance is too low this month.' ELSE 'per month for each of them. To close the gap for everybody: $' || to_char(missing, 'FM999,999,999,990') || ' a month.' END AS note FROM f WHERE NOT NOT EXISTS (SELECT 1 FROM ops.business_figure)"
+    }
+   ],
+   "gridPos": {
+    "x": 12,
+    "y": 4,
+    "w": 6,
+    "h": 5
+   },
+   "fieldConfig": {
+    "defaults": {},
+    "overrides": []
+   },
+   "options": {
+    "renderMode": "allRows",
+    "content": "{{#each data}}{{#if quiet}}<div class=\"lh-kpi {{tone}}\"><div class=\"lh-value\">{{value}}</div> {{#if share}}<div class=\"lh-meter\"><i style=\"width:{{share}}%\"></i></div>{{/if}} <div class=\"lh-note\">{{note}}</div></div>{{else}}<div><a class=\"lh-kpi {{tone}}\" href=\"/d/allowances?kiosk&theme=light&var-first=Missing per month#Company%20by%20company\"><div class=\"lh-value\">{{value}}</div> {{#if share}}<div class=\"lh-meter\"><i style=\"width:{{share}}%\"></i></div>{{/if}} <div class=\"lh-note\">{{note}}</div></a></div>{{/if}}{{/each}}",
+    "defaultContent": "<p class=\"lh-empty small\">No data yet</p>",
+    "editor": {
+     "language": "html",
+     "format": "auto"
+    },
+    "editors": [],
+    "wrap": true,
+    "helpers": "",
+    "afterRender": "",
+    "styles": "",
+    "status": "",
+    "externalStyles": [],
+    "contentPartials": []
+   },
+   "id": 4
+  },
+  {
+   "type": "marcusolsson-dynamictext-panel",
+   "title": "Too low from next month",
+   "description": "A forecast with the prices, the pay and the allowances we know today.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "platform-db"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "platform-db"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "WITH f AS (SELECT (SELECT coalesce(sum(value), 0)::numeric FROM ops.business_figure WHERE topic = 'allowance' AND item = 'Too low' AND day = date_trunc('month', now() AT TIME ZONE 'America/Chicago')::date AND company = ANY(ARRAY[${company:sqlstring}]::text[])) AS low, (SELECT coalesce(sum(value), 0)::numeric FROM ops.business_figure WHERE topic = 'allowance' AND item = 'Too low' AND day = (date_trunc('month', now() AT TIME ZONE 'America/Chicago')::date + interval '1 month')::date AND company = ANY(ARRAY[${company:sqlstring}]::text[])) AS low_next, (SELECT coalesce(sum(value), 0)::numeric FROM ops.business_figure WHERE topic = 'allowance' AND day = (date_trunc('month', now() AT TIME ZONE 'America/Chicago')::date + interval '1 month')::date AND company = ANY(ARRAY[${company:sqlstring}]::text[])) AS next_month) SELECT CASE WHEN next_month = 0 THEN '\u2013' ELSE to_char(low_next, 'FM999,999,999,990') END AS value, low_next = 0 AS quiet, CASE WHEN low_next > low THEN 'warn' END AS tone, CASE WHEN next_month = 0 THEN 'Nobody is offered insurance next month.' WHEN low_next > low THEN to_char(low_next - low, 'FM999,999,999,990') || ' more than now, with next month''s prices, pay and allowances.' WHEN low_next = low THEN 'As many as now.' ELSE to_char(low - low_next, 'FM999,999,999,990') || ' fewer than now, with next month''s prices, pay and allowances.' END AS note FROM f WHERE NOT NOT EXISTS (SELECT 1 FROM ops.business_figure)"
+    }
+   ],
+   "gridPos": {
+    "x": 18,
+    "y": 4,
+    "w": 6,
+    "h": 5
+   },
+   "fieldConfig": {
+    "defaults": {},
+    "overrides": []
+   },
+   "options": {
+    "renderMode": "allRows",
+    "content": "{{#each data}}{{#if quiet}}<div class=\"lh-kpi {{tone}}\"><div class=\"lh-value\">{{value}}</div> {{#if share}}<div class=\"lh-meter\"><i style=\"width:{{share}}%\"></i></div>{{/if}} <div class=\"lh-note\">{{note}}</div></div>{{else}}<div><a class=\"lh-kpi {{tone}}\" href=\"/d/allowances?kiosk&theme=light&var-first=Too low next month#Company%20by%20company\"><div class=\"lh-value\">{{value}}</div> {{#if share}}<div class=\"lh-meter\"><i style=\"width:{{share}}%\"></i></div>{{/if}} <div class=\"lh-note\">{{note}}</div></a></div>{{/if}}{{/each}}",
+    "defaultContent": "<p class=\"lh-empty small\">No data yet</p>",
+    "editor": {
+     "language": "html",
+     "format": "auto"
+    },
+    "editors": [],
+    "wrap": true,
+    "helpers": "",
+    "afterRender": "",
+    "styles": "",
+    "status": "",
+    "externalStyles": [],
+    "contentPartials": []
+   },
+   "id": 5
+  },
+  {
+   "type": "barchart",
+   "title": "Month by month",
+   "description": "Every employee, on the 1st of each month. The last column is next month: a forecast with what we know today. Somebody for whom we can't tell is left out.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "platform-db"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "platform-db"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT to_char(day, 'Mon') || CASE WHEN day = min(day) OVER () OR EXTRACT(MONTH FROM day) = 1 THEN to_char(day, ' ''YY') ELSE '' END AS \"Month\", sum(value) FILTER (WHERE item = 'Enough') AS \"Enough\", sum(value) FILTER (WHERE item = 'Too low') AS \"Too low\", sum(value) FILTER (WHERE item = 'No allowance') AS \"No allowance\" FROM ops.business_figure WHERE topic = 'allowance' AND company = ANY(ARRAY[${company:sqlstring}]::text[]) GROUP BY day ORDER BY day"
+    }
+   ],
+   "gridPos": {
+    "x": 0,
+    "y": 9,
+    "w": 14,
+    "h": 10
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "locale",
+     "min": 0,
+     "decimals": 0,
+     "noValue": "No data yet",
+     "color": {
+      "mode": "fixed",
+      "fixedColor": "#00919f"
+     },
+     "custom": {
+      "fillOpacity": 100,
+      "lineWidth": 0,
+      "axisBorderShow": false,
+      "axisSoftMin": 0,
+      "gradientMode": "none"
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Chose a plan"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#00919f"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Said no"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#cf7f00"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Still deciding"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#6d5ae6"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Missed the deadline"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#d9567c"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Enough"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#00919f"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Too low"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#d9567c"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "No allowance"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#7d8f96"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Company pays"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#00919f"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Employee pays"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#cf7f00"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Added"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#00919f"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Changed"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#cf7f00"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Removed"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#6d5ae6"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Running"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#00919f"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Waiting"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#cf7f00"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Answered"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#00919f"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Failed"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#d9567c"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Passed"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#00919f"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Scheduler"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#cf7f00"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Platform log"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#00919f"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "List of tables"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#6d5ae6"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "HR system"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#3f8fe0"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byType",
+       "options": "string"
+      },
+      "properties": [
+       {
+        "id": "noValue",
+        "value": " "
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "orientation": "vertical",
+    "stacking": "normal",
+    "barWidth": 0.72,
+    "groupWidth": 0.72,
+    "barRadius": 0.12,
+    "showValue": "never",
+    "xTickLabelRotation": 0,
+    "xTickLabelSpacing": 44,
+    "fullHighlight": true,
+    "legend": {
+     "showLegend": true,
+     "displayMode": "list",
+     "placement": "bottom",
+     "calcs": []
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "none"
+    }
+   },
+   "id": 6
+  },
+  {
+   "type": "marcusolsson-dynamictext-panel",
+   "title": "Where it's too low",
+   "description": "The eight states where the largest share of the employees gets too little this month.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "platform-db"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "platform-db"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT coalesce(l.label, state) AS name, 'rose' AS tint, coalesce(round(100.0 * (low) / nullif(everybody, 0)), 0) AS share, CASE WHEN everybody = 0 THEN '\u2013' WHEN low > 0 AND 200.0 * low < everybody THEN '<1%' WHEN low < everybody AND 200.0 * low >= 199.0 * everybody THEN '>99%' ELSE round((100.0 * low / everybody)::numeric) || '%' END AS label, to_char(low, 'FM999,999,999,990') || ' of ' || to_char(everybody, 'FM999,999,999,990') AS note, CASE WHEN cardinality(ARRAY[${company:sqlstring}]::text[]) = 1 AND row_number() OVER (ORDER BY low / everybody DESC, low DESC) = 1 THEN 'These are all companies together, not only the chosen one.' END AS remark FROM (SELECT company AS state, sum(value) FILTER (WHERE item = 'Too low') AS low, sum(value) AS everybody FROM ops.business_figure WHERE topic = 'allowance_state' AND day = date_trunc('month', now() AT TIME ZONE 'America/Chicago')::date GROUP BY company) t LEFT JOIN ops.label l ON l.kind = 'state' AND l.name = state WHERE low > 0 ORDER BY low / everybody DESC, low DESC LIMIT 8"
+    }
+   ],
+   "gridPos": {
+    "x": 14,
+    "y": 9,
+    "w": 10,
+    "h": 10
+   },
+   "fieldConfig": {
+    "defaults": {},
+    "overrides": []
+   },
+   "options": {
+    "renderMode": "allRows",
+    "content": "<div class=\"lh-bars\">{{#each data}}{{#if remark}}<p class=\"lh-remark\">{{remark}}</p>{{/if}} <div class=\"lh-bar\"><span>{{name}}</span><b>{{label}}</b><small>{{note}}</small> <div class=\"lh-track\"><i class=\"{{tint}}\" style=\"width:{{share}}%\"></i></div></div>{{/each}}</div>",
+    "defaultContent": "<p class=\"lh-empty small\">No figures to show</p>",
+    "editor": {
+     "language": "html",
+     "format": "auto"
+    },
+    "editors": [],
+    "wrap": true,
+    "helpers": "",
+    "afterRender": "",
+    "styles": "",
+    "status": "",
+    "externalStyles": [],
+    "contentPartials": []
+   },
+   "id": 7
+  },
+  {
+   "type": "table",
+   "title": "Company by company",
+   "description": "Click on a company to see only that one, and on a column to sort. Choose at the top which companies come first.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "platform-db"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "platform-db"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT * FROM (SELECT company AS \"Company\", coalesce(sum(value) FILTER (WHERE topic = 'allowance' AND day = date_trunc('month', now() AT TIME ZONE 'America/Chicago')::date AND company = ANY(ARRAY[${company:sqlstring}]::text[])), 0) AS \"Employees\", coalesce(sum(value) FILTER (WHERE topic = 'allowance' AND item = 'Too low' AND day = date_trunc('month', now() AT TIME ZONE 'America/Chicago')::date AND company = ANY(ARRAY[${company:sqlstring}]::text[])), 0) AS \"Too low\", coalesce(sum(value) FILTER (WHERE topic = 'allowance' AND item = 'No allowance' AND day = date_trunc('month', now() AT TIME ZONE 'America/Chicago')::date AND company = ANY(ARRAY[${company:sqlstring}]::text[])), 0) AS \"No allowance\", round((100 * coalesce(sum(value) FILTER (WHERE topic = 'allowance' AND item = 'Too low' AND day = date_trunc('month', now() AT TIME ZONE 'America/Chicago')::date AND company = ANY(ARRAY[${company:sqlstring}]::text[])), 0) / nullif(sum(value) FILTER (WHERE topic = 'allowance' AND day = date_trunc('month', now() AT TIME ZONE 'America/Chicago')::date AND company = ANY(ARRAY[${company:sqlstring}]::text[])), 0))::numeric) AS \"Share too low\", coalesce(sum(value) FILTER (WHERE topic = 'allowance_fine' AND day = date_trunc('month', now() AT TIME ZONE 'America/Chicago')::date AND company = ANY(ARRAY[${company:sqlstring}]::text[])), 0) AS \"Can cost a fine\", round(coalesce(sum(value) FILTER (WHERE topic = 'allowance_missing' AND day = date_trunc('month', now() AT TIME ZONE 'America/Chicago')::date AND company = ANY(ARRAY[${company:sqlstring}]::text[])), 0)::numeric) AS \"Missing per month\", coalesce(sum(value) FILTER (WHERE topic = 'allowance' AND item = 'Too low' AND day = (date_trunc('month', now() AT TIME ZONE 'America/Chicago')::date + interval '1 month')::date AND company = ANY(ARRAY[${company:sqlstring}]::text[])), 0) AS \"Too low next month\" FROM ops.business_figure WHERE topic IN ('allowance', 'allowance_missing', 'allowance_fine') AND company = ANY(ARRAY[${company:sqlstring}]::text[]) AND day >= date_trunc('month', now() AT TIME ZONE 'America/Chicago')::date GROUP BY 1) t ORDER BY CASE ${first:sqlstring} WHEN 'Too low' THEN \"Too low\" WHEN 'Can cost a fine' THEN \"Can cost a fine\" WHEN 'Missing per month' THEN \"Missing per month\" WHEN 'Too low next month' THEN \"Too low next month\" WHEN 'Largest companies' THEN \"Employees\" END DESC, \"Employees\" DESC, \"Company\""
+    }
+   ],
+   "gridPos": {
+    "x": 0,
+    "y": 19,
+    "w": 24,
+    "h": 15
+   },
+   "fieldConfig": {
+    "defaults": {
+     "noValue": "No figures to show",
+     "custom": {
+      "align": "auto",
+      "filterable": false,
+      "minWidth": 80,
+      "wrapHeaderText": true
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Company"
+      },
+      "properties": [
+       {
+        "id": "custom.filterable",
+        "value": true
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Company"
+      },
+      "properties": [
+       {
+        "id": "links",
+        "value": [
+         {
+          "title": "Show only this company",
+          "url": "/d/allowances?kiosk&theme=light&var-company=${__value.raw:percentencode}",
+          "targetBlank": false
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Share too low"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "percent"
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Missing per month"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "currency:financial:$"
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Company"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 260
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Share too low"
+      },
+      "properties": [
+       {
+        "id": "noValue",
+        "value": "\u2013"
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "showHeader": true,
+    "cellHeight": "sm",
+    "enablePagination": true
+   },
+   "id": 8
+  }
+ ]
+}

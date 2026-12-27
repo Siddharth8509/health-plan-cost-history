@@ -1,0 +1,598 @@
+/*
+  The look of the dashboards: Liquid Glass on a near-white page, a deep teal ink instead of black, a book serif for
+  titles, and teal as the only accent. A light follows the pointer over every card, as on a mirror.
+
+  Everything here starts with .lh, a class that theme.js sets on the project's own pages only. Grafana's other pages
+  (editing, alerts, settings) keep their normal look.
+
+  Contrast: ink, body and mute pass 4.5:1 on white and on the page. The state colours always come with a word.
+*/
+@font-face {
+  font-family: "Geist Variable";
+  src: url("fonts/geist.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Newsreader Variable";
+  src: url("fonts/newsreader.woff2") format("woff2");
+  font-weight: 200 800;
+  font-display: swap;
+}
+
+.lh {
+  --ink: #0b2833;
+  --body: #2c4550;
+  --mute: #4f646c;
+  --faint: #839297;
+  --hairline: #eaeced;
+  --hairline-strong: #d7dbdd;
+  --page: #fbfbfb;
+  --accent: #016a71;
+  --accent-deep: #01535a;
+  --accent-tint: #e5f1f1;
+  --red-deep: #8a2a38;
+  --red: #a23544;
+  --red-tint: #faeef0;
+  --amber: #e0a100;
+  --amber-deep: #7d4a00;
+  --amber-tint: #fcf5e3;
+  --sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+  --serif: "Newsreader Variable", ui-serif, Georgia, serif;
+  --ease: cubic-bezier(0.25, 0.1, 0.25, 1);
+  --menu: 244px;
+  --card-edge: 0 0 0 1px rgb(11 40 51 / 0.07);
+  color-scheme: light;
+}
+
+/* ------------------------------------------------------------------ the page */
+.lh body,
+.lh body.theme-light {
+  background: var(--page);
+  color: var(--ink);
+  font-family: var(--sans);
+  -webkit-font-smoothing: antialiased;
+}
+/* The glow the glass lets through: teal from the top corner, violet from the bottom one */
+.lh body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(60rem 38rem at 100% -10%, rgb(50 184 198 / 0.17), transparent 70%),
+    radial-gradient(52rem 36rem at -8% 108%, rgb(109 90 230 / 0.13), transparent 70%),
+    radial-gradient(40rem 26rem at 58% 112%, rgb(50 184 198 / 0.08), transparent 70%);
+}
+.lh #reactRoot,
+.lh #reactRoot > div {
+  position: relative;
+  z-index: 1;
+}
+.lh .main-view,
+.lh .grafana-app,
+.lh #pageContent,
+.lh #pageContent > div,
+.lh #pageContent div:has(> [role="status"][aria-label="Loading"]),
+.lh [data-testid="data-testid dashboard scene page"],
+.lh .scrollbar-view {
+  background: transparent !important;
+}
+.lh #pageContent {
+  padding-left: calc(var(--menu) + 16px);
+  font-family: var(--sans);
+}
+.lh #pageContent * {
+  font-family: inherit;
+}
+.lh #pageContent .lh-title,
+.lh #pageContent .lh-value {
+  font-family: var(--serif);
+}
+.lh ::selection { background: #c4e1e2; color: var(--ink); }
+.lh * { scrollbar-width: thin; scrollbar-color: var(--hairline-strong) transparent; }
+/* Where the keyboard is. Grafana draws a blue ring as a shadow, and the shadow of a card would hide it */
+.lh :focus-visible:not(input, #pageContent) { outline: 2px solid var(--accent) !important; outline-offset: 2px; }
+.lh :focus-visible:not(input, section) { box-shadow: none !important; }
+.lh [class*="input-wrapper"]:focus-within, .lh [class*="input-input"]:focus { box-shadow: 0 0 0 2px var(--page), 0 0 0 4px var(--accent) !important; }
+.lh [data-testid="data-testid Select option"] { box-shadow: none !important; }
+
+/* Choices such as the plan year, and the time range */
+.lh [data-testid="data-testid dashboard controls"] {
+  background: transparent !important;
+  border: 0 !important;
+  padding-top: 18px;
+}
+/* That bar stays at the top while the page moves under it, so it needs a background of its own: with a see-through one
+   the figures below shone through the choices. No blur: that has to be drawn again at every step of the scrolling, and
+   on a busy laptop it made the page stutter. */
+.lh [class*="dashboard-controls-chrome"] { overflow: visible !important; background: transparent !important; box-shadow: none !important; pointer-events: none !important; }
+.lh [class*="dashboard-controls-chrome"] > * { pointer-events: auto; }
+.lh [class*="dashboard-controls-chrome"]::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 -10px;
+  pointer-events: none;
+  background: linear-gradient(#fbfbfb calc(100% - 10px), rgb(251 251 251 / 0));
+  opacity: 0;
+  transition: opacity 180ms var(--ease);
+}
+.lh.lh-scrolled [class*="dashboard-controls-chrome"]::before { opacity: 1; }
+/* A page without choices has the bar too. An empty one needn't stay in the way */
+.lh [class*="dashboard-controls-chrome"]:not(:has(button, input)) { position: relative !important; }
+.lh [class*="dashboard-controls-chrome"]:not(:has(button, input))::before { display: none; }
+.lh [data-testid="public-dashboard-footer"] { position: static !important; background: transparent !important; }
+/* The menu replaces Grafana's row of dashboard links */
+.lh [data-testid="data-testid Dashboard link container"],
+.lh [data-testid="data-testid Sidebar container"] {
+  display: none !important;
+}
+
+/* ------------------------------------------------------------------ a card of glass */
+.lh section[data-testid^="data-testid Panel header"] {
+  position: relative;
+  padding-top: 4px;
+  border: 0 !important;
+  border-radius: 14px !important;
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.86), rgb(255 255 255 / 0.66)) !important;
+  box-shadow: var(--card-edge), inset 0 1px 0 rgb(255 255 255 / 0.95), 0 1px 2px rgb(11 40 51 / 0.04),
+    0 10px 26px -18px rgb(11 40 51 / 0.22) !important;
+  transition: box-shadow 260ms var(--ease), transform 260ms var(--ease);
+}
+/* The light inside the glass, where the pointer is */
+.lh section[data-testid^="data-testid Panel header"]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background:
+    radial-gradient(circle 200px at var(--lg-x, 50%) var(--lg-y, 0%), rgb(255 255 255 / 0.9), transparent 70%),
+    radial-gradient(circle 420px at var(--lg-x, 50%) var(--lg-y, 0%), rgb(50 184 198 / 0.13), rgb(109 90 230 / 0.05) 55%, transparent 75%);
+  opacity: 0;
+  transition: opacity 260ms var(--ease);
+}
+/* The rim of the glass catches the same light */
+.lh section[data-testid^="data-testid Panel header"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  padding: 1.5px;
+  border-radius: inherit;
+  pointer-events: none;
+  background: radial-gradient(circle 260px at var(--lg-x, 50%) var(--lg-y, 0%), rgb(1 106 113 / 0.75), rgb(109 90 230 / 0.3) 55%, transparent);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  opacity: 0;
+  transition: opacity 260ms var(--ease);
+}
+.lh section[data-testid^="data-testid Panel header"]:hover {
+  box-shadow: var(--card-edge), inset 0 1px 0 rgb(255 255 255 / 0.95), 0 2px 4px rgb(11 40 51 / 0.05),
+    0 18px 34px -18px rgb(11 40 51 / 0.3) !important;
+}
+.lh section[data-testid^="data-testid Panel header"]:hover::before,
+.lh section[data-testid^="data-testid Panel header"]:hover::after {
+  opacity: 1;
+}
+/* Not the bar that shows loading: it lies on top of the card, and would push everything down by 10 px */
+.lh section[data-testid^="data-testid Panel header"] > :not([class*="loading-bar"]) {
+  position: relative;
+  z-index: 1;
+}
+/* A link led to this card */
+.lh section[data-testid^="data-testid Panel header"] { scroll-margin-top: 74px; }
+.lh section[data-lh-found] { animation: lh-found 2.2s var(--ease); }
+@keyframes lh-found {
+  0%, 60% { box-shadow: 0 0 0 2px var(--accent), 0 0 0 8px rgb(1 106 113 / 0.14), 0 18px 34px -18px rgb(11 40 51 / 0.3); }
+}
+/* The title. On a narrow card a long one takes two lines: half a question is no question */
+.lh section[data-testid^="data-testid Panel header"] h2 {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 560;
+  line-height: 18px;
+  letter-spacing: -0.1px;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+/* A bell that says "ok" and leads into the settings of the alert. The menu and "Needs attention" say the same in words */
+.lh [data-testid="title-items-container"] a:has(> .panel-alert-icon) { display: none; }
+
+/* The line on a card that is being refreshed. Grafana draws it in blue */
+.lh [class*="loading-bar-container"] > div { background: linear-gradient(90deg, transparent, var(--accent) 80%, transparent) !important; }
+
+/* A remark for whoever writes the queries, such as "this name doesn't end in _total". Open full Grafana to read it */
+.lh div:has(> [data-testid="data-testid Panel status info"]) { display: none; }
+
+/* The heading of a page isn't a card: nothing may happen when the pointer is on it. Grafana slides a bar with a menu into
+   every panel without a title, and that pushed the heading down by 34 px and back, each time somebody moved over it. */
+.lh section[data-testid="data-testid Panel header "],
+.lh section[data-testid="data-testid Panel header "]:hover {
+  background: none !important;
+  box-shadow: none !important;
+}
+.lh section[data-testid="data-testid Panel header "]::before,
+.lh section[data-testid="data-testid Panel header "]::after,
+.lh [data-testid="data-testid hover-header-container"] {
+  display: none !important;
+}
+/* The menu of a card is for people who build dashboards. It is there after "Open full Grafana" */
+.lh section [aria-label^="Menu for panel"] { display: none !important; }
+
+/* ------------------------------------------------------------------ what the text panels contain */
+.lh .lh-title {
+  margin: 0;
+  color: var(--ink);
+  font-size: 34px;
+  font-weight: 450;
+  line-height: 36px;
+  letter-spacing: -0.4px;
+}
+.lh .lh-head { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; }
+.lh .lh-only { padding: 3px 12px; border-radius: 99px; background: var(--accent-tint); color: var(--accent-deep); font-size: 14px; line-height: 22px; }
+.lh .lh-only a { margin-left: 10px; font-weight: 560; text-decoration: underline; text-underline-offset: 3px; }
+.lh .lh-lead {
+  max-width: 150ch;
+  margin: 5px 0 0;
+  color: var(--body);
+  font-size: 15.5px;
+  line-height: 22px;
+}
+.lh .lh-lead b { color: var(--ink); font-weight: 600; }
+
+.lh .lh-kpi { display: block; padding: 0 4px; container-type: inline-size; }
+/* A card that leads somewhere: the whole card can be clicked, and an arrow says so */
+.lh a.lh-kpi { position: relative; min-height: 116px; border-radius: 10px; color: inherit; text-decoration: none; }
+.lh a.lh-kpi::after {
+  content: "→";
+  position: absolute;
+  top: 10px;
+  right: 8px;
+  color: var(--faint);
+  font-size: 20px;
+  line-height: 26px;
+  transition: transform 180ms var(--ease), color 180ms var(--ease);
+}
+.lh a.lh-kpi:hover::after { color: var(--accent); transform: translateX(4px); }
+.lh .lh-value {
+  color: var(--ink);
+  font-size: clamp(25px, 15.5cqi, 42px);  /* "104 of 104" has to fit on a small card as well */
+  font-weight: 430;
+  font-variant-numeric: lining-nums;
+  line-height: 46px;
+  letter-spacing: -0.8px;
+  white-space: nowrap;
+}
+.lh a.lh-kpi .lh-value { padding-right: 26px; }  /* room for the arrow */
+.lh .lh-note {
+  margin-top: 6px;
+  color: var(--mute);
+  font-size: 13.5px;
+  line-height: 19px;
+  text-wrap: pretty;
+}
+.lh .lh-meter {
+  height: 6px;
+  margin: 8px 0 2px;
+  overflow: hidden;
+  border-radius: 99px;
+  background: rgb(11 40 51 / 0.08);
+}
+.lh .lh-meter i {
+  display: block;
+  height: 100%;
+  border-radius: 99px;
+  background: linear-gradient(90deg, #00919f, var(--accent));
+}
+.lh .lh-kpi.bad .lh-value { color: var(--red); }
+.lh .lh-kpi.warn .lh-value { color: var(--amber-deep); }
+
+/* A list: what it is, what it means, and a state on the right */
+.lh .lh-list { margin: 0; padding: 0; list-style: none; }
+.lh .lh-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 16px;
+  align-items: center;
+  margin: 0;
+  padding: 11px 4px;
+  border-top: 1px solid rgb(11 40 51 / 0.07);
+}
+.lh .lh-list li:first-child { border-top: 0; }
+.lh .lh-list li:has(a) { position: relative; border-radius: 8px; transition: background 160ms var(--ease); }
+.lh .lh-list li:has(a):hover { background: rgb(1 106 113 / 0.05); }
+.lh .lh-list strong a { color: inherit; }
+.lh .lh-list strong a::after { content: ""; position: absolute; inset: 0; }
+.lh .lh-list li:hover strong a { color: var(--accent-deep); text-decoration: underline; text-underline-offset: 3px; }
+.lh .lh-list strong { display: block; color: var(--ink); font-size: 14.5px; font-weight: 560; line-height: 20px; }
+.lh .lh-list small { display: block; color: var(--mute); font-size: 13px; line-height: 18px; }
+.lh .lh-list .lh-side { text-align: right; white-space: nowrap; }
+.lh .lh-list .lh-side small { margin-top: 3px; }
+
+/* Two columns, for short lines */
+.lh .lh-list.two { display: grid; grid-template-columns: 1fr 1fr; column-gap: 40px; }
+.lh .lh-list.two li:nth-child(2) { border-top: 0; }
+.lh .lh-list.two li:has(small) { align-items: start; }  /* so that the names on the left and on the right are on one line */
+.lh .lh-remark { margin: 0; color: var(--mute); font-size: 13px; line-height: 18px; }
+
+/* Bars with their names and figures written out, so nothing has to be guessed from an axis */
+.lh .lh-bars { display: grid; gap: 10px; padding: 4px 4px 0; }
+.lh .lh-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 3px 10px; align-items: baseline; }
+.lh .lh-bar span { color: var(--ink); font-size: 14px; line-height: 19px; overflow-wrap: anywhere; }
+.lh .lh-bar b { color: var(--ink); font-size: 14px; font-weight: 560; font-variant-numeric: tabular-nums; }
+.lh .lh-bar small { min-width: 34px; color: var(--mute); font-size: 13px; font-variant-numeric: tabular-nums; text-align: right; }
+.lh .lh-bar small:empty { display: none; }
+.lh .lh-bar b:has(+ small:empty) { grid-column: 2 / -1; text-align: right; }  /* ends where the bar ends */
+.lh .lh-track { display: flex; grid-column: 1 / -1; gap: 2px; height: 10px; overflow: hidden; border-radius: 4px; background: rgb(11 40 51 / 0.05); }
+.lh .lh-track i { display: block; min-width: 2px; border-radius: 0 4px 4px 0; background: #00919f; }
+.lh .lh-track i.amber { background: #cf7f00; }
+.lh .lh-track i.violet { background: #6d5ae6; }
+.lh .lh-track i.rose { background: #d9567c; }
+.lh .lh-track i.grey { background: #7d8f96; }
+.lh .lh-key { display: flex; gap: 18px; padding: 0 4px 8px; color: var(--mute); font-size: 13px; }
+.lh .lh-key span::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 3px; background: #00919f; }
+.lh .lh-key .amber::before { background: #cf7f00; }
+
+.lh .lh-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 9px 0 8px;
+  border-radius: 99px;
+  background: var(--accent-tint);
+  color: var(--accent-deep);
+  font-size: 12.5px;
+  font-weight: 560;
+  line-height: 22px;
+}
+.lh .lh-pill::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.lh .lh-pill.warn { background: var(--amber-tint); color: var(--amber-deep); }
+.lh .lh-pill.bad { background: var(--red-tint); color: var(--red-deep); }
+.lh .lh-pill.idle { background: #e9eded; color: var(--mute); }
+.lh .lh-pill.busy { background: #f2f0fe; color: #4b38bf; }
+
+.lh .lh-empty { padding: 26px 12px; color: var(--mute); font-size: 14.5px; line-height: 22px; text-align: center; }
+.lh .lh-empty b { display: block; color: var(--ink); font-weight: 560; }
+/* The same for charts and tables, where Grafana writes it bigger */
+.lh [data-testid="data-testid Panel data error message"] { color: var(--mute); font-size: 14.5px; line-height: 22px; }
+
+/* What needs attention: our list (see theme.js) takes the place of Grafana's, which is about instances and labels */
+.lh [data-plugin-id="alertlist"] [data-testid="data-testid panel content"] > :not(.lh-alerts) { display: none; }
+.lh .lh-alerts { height: 100%; overflow-y: auto; }
+
+/* ------------------------------------------------------------------ tables */
+.lh [role="table"],
+.lh [role="grid"] { font-size: 13.5px; }
+.lh [role="grid"] { --rdg-background-color: transparent; --rdg-header-background-color: transparent; background: transparent !important; }
+/* With texts of two lines Grafana counts 2 px too few. The table then scrolls by these, and the first turn of the wheel is lost in it */
+.lh [role="grid"] { height: calc(100% + 3px); margin-bottom: -3px; }
+.lh [role="grid"] [role="gridcell"],
+.lh [role="grid"] [role="columnheader"] { border-inline-end: 0; }
+.lh section button[aria-current="page"] { border-color: transparent; background: var(--accent); color: #fff; }
+.lh section a { color: var(--accent); }
+.lh [role="grid"] { --rdg-row-hover-background-color: rgb(1 106 113 / 0.06); }
+.lh [role="grid"] [role="row"]:has([role="gridcell"]):hover { background-color: rgb(1 106 113 / 0.06) !important; }
+.lh [role="grid"] [role="row"]:hover > * { background-color: transparent !important; }
+.lh [role="gridcell"] a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.lh [role="columnheader"] { color: var(--mute) !important; font-weight: 520; }
+.lh [role="columnheader"] * { color: inherit !important; font-weight: inherit !important; }
+.lh [role="columnheader"] button { text-align: end; }  /* two lines above a number end where the number ends */
+
+/* ------------------------------------------------------------------ charts and choices, while somebody points at them */
+/* One line, up and down, is enough to see which moment the figures belong to */
+.lh .u-cursor-y { display: none; }
+.lh .u-cursor-x { border-right: 1px solid rgb(11 40 51 / 0.28) !important; }
+/* The column under the pointer gets darker. Grafana makes it pale, which looks as if it were switched off */
+.lh [data-plugin-id="barchart"] .u-cursor-pt { background: rgb(11 40 51 / 0.07) !important; }
+/* Colours have a meaning here, so nobody can pick others in the legend */
+.lh [aria-label^="Edit color"] { pointer-events: none; }
+/* Grafana marks what is chosen in orange and blue */
+.lh [role="option"]::before, .lh [role="listbox"] label::before, .lh [role="listbox"] li::before { background-image: none !important; background-color: var(--accent) !important; }
+.lh #TimePickerContent label::before { background: var(--accent) !important; }
+.lh [data-testid="data-testid TimePicker submit button"] { background: var(--accent) !important; }
+/* On a narrow table Grafana writes "1 … 3" for three pages. theme.js puts the 2 there */
+.lh li:has(> .lh-page) > svg { display: none; }
+/* The filter of a column: names to tick and a search box, without the operators. A filter that is on can be seen */
+.lh [role="columnheader"] [class*="filterIconEnabled"] { padding: 2px; border-radius: 5px; background: var(--accent); color: #fff !important; }
+.lh [data-testid$="tablenf filter container"] button[aria-label="Contains"],
+.lh [data-testid$="tablenf filter container"] button[aria-label="Match case"],
+.lh [data-testid$="tablenf filter container"] [class*="Label-description"] { display: none; }
+.lh [data-testid$="tablenf filter container"] input:is(:checked, :indeterminate) + span { border-color: var(--accent) !important; background: var(--accent) !important; }
+.lh [data-testid$="tablenf filter container"] button:has(+ button):not([aria-label]):first-child { background: var(--accent) !important; color: #fff; }
+/* The choice of a period, without what only people who build dashboards need */
+.lh #TimePickerContent [data-testid$="TimePicker copy button"],
+.lh #TimePickerContent [data-testid$="TimePicker paste button"],
+.lh #TimePickerContent div:has(> div > div > a[href*="grafana.com"]),
+.lh #TimePickerContent > div:has(> section[aria-label="Time zone selection"]) { display: none; }
+.lh .react-calendar__month-view__weekdays abbr { color: var(--mute) !important; }
+.lh .react-calendar__tile--active, .lh .react-calendar__tile--rangeStart, .lh .react-calendar__tile--rangeEnd { background: var(--accent) !important; color: #fff !important; }
+
+/* ------------------------------------------------------------------ enlarge, download, and the way back */
+.lh-tools, .lh-back { display: none; }
+.lh .lh-tools {
+  position: absolute;
+  z-index: 2;
+  display: flex;
+  gap: 2px;
+  transform: translateX(-100%);
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 160ms var(--ease), visibility 160ms;
+}
+.lh .lh-tools.on { opacity: 1; visibility: visible; }
+.lh .lh-tools a, .lh .lh-tools button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 26px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--mute);
+  cursor: pointer;
+}
+.lh .lh-tools [hidden] { display: none; }
+.lh .lh-tools .busy { opacity: 0.4; pointer-events: none; }
+.lh .lh-tools a:hover, .lh .lh-tools button:hover { background: rgb(11 40 51 / 0.08); color: var(--accent-deep); }
+.lh .lh-tools svg { width: 16px; height: 16px; }
+.lh.lh-one .lh-tools [data-enlarge] { display: none; }
+.lh.lh-one .lh-back {
+  position: fixed;
+  top: 16px;
+  right: 28px;
+  z-index: 1055;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 6px 14px;
+  border-radius: 99px;
+  background: var(--accent);
+  color: #fff;
+  font: 540 13.5px/22px var(--sans);
+  text-decoration: none;
+}
+/* Next to the choice of a period, not on top of it */
+.lh.lh-one:has([data-testid="data-testid TimePicker Open Button"]) .lh-back { right: 400px; }
+.lh.lh-one .lh-back:hover { background: var(--accent-deep); }
+.lh.lh-one .lh-back svg { width: 16px; height: 16px; }
+
+/* ------------------------------------------------------------------ the floating menu */
+.lh-menu { display: none; }
+.lh .lh-menu {
+  position: fixed;
+  inset: 8px auto 8px 8px;
+  z-index: 1050;
+  display: flex;
+  flex-direction: column;
+  width: var(--menu);
+  padding: 14px 10px 10px;
+  overflow: hidden auto;
+  border-radius: 18px;
+  background: rgb(242 245 245 / 0.62);  /* nothing moves behind it, so there is nothing to blur */
+  box-shadow: inset 0 0 0 0.5px rgb(255 255 255 / 0.9), 0 0 0 0.5px rgb(11 40 51 / 0.12), 0 8px 28px -10px rgb(11 40 51 / 0.18);
+  color: var(--ink);
+  font: 14.5px/22px var(--sans);
+}
+.lh .lh-menu::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: radial-gradient(circle 240px at var(--lg-x, 50%) var(--lg-y, 50%), rgb(255 255 255 / 0.75), rgb(255 255 255 / 0.25) 50%, transparent);
+  opacity: 0;
+  transition: opacity 220ms ease-in-out;
+}
+.lh .lh-menu:hover::after { opacity: 1; }
+.lh .lh-menu > * { position: relative; z-index: 1; }
+.lh .lh-brand { display: flex; align-items: center; gap: 10px; padding: 0 6px 14px; }
+.lh .lh-brand svg { flex: none; width: 34px; height: 34px; }
+.lh .lh-brand b { display: block; font: 500 18px/20px var(--serif); letter-spacing: -0.2px; }
+.lh .lh-brand span { display: block; color: var(--mute); font-size: 12px; line-height: 16px; }
+.lh .lh-menu h2 { margin: 14px 0 4px; padding: 0 10px; color: var(--mute); font: 520 12px/16px var(--sans); }
+.lh .lh-menu a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  color: var(--ink);
+  text-decoration: none;
+  transition: background 160ms var(--ease);
+}
+.lh .lh-menu a svg { flex: none; width: 18px; height: 18px; color: var(--accent); }
+.lh .lh-menu a:hover { background: rgb(11 40 51 / 0.05); }
+.lh .lh-menu a[aria-current="page"] { background: rgb(11 40 51 / 0.09); font-weight: 560; }
+.lh .lh-foot { margin-top: auto; padding-top: 14px; }
+.lh .lh-foot a { padding: 4px 10px; color: var(--body); font-size: 13.5px; }
+.lh .lh-foot p { margin: 10px 10px 0; color: var(--mute); font-size: 12px; line-height: 1.4; }
+.lh .lh-foot a svg { width: 16px; height: 16px; color: var(--mute); }
+.lh .lh-foot .lh-status {
+  margin: 0 0 8px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: rgb(255 255 255 / 0.6);
+  box-shadow: inset 0 0 0 0.5px rgb(11 40 51 / 0.1);
+  color: var(--ink);
+  font-weight: 520;
+}
+.lh .lh-status i { flex: none; width: 8px; height: 8px; margin: 0 4px; border-radius: 50%; background: var(--faint); }
+.lh .lh-status.good i { background: var(--accent); box-shadow: 0 0 0 4px rgb(1 106 113 / 0.12); }
+.lh .lh-status.bad i { background: var(--red); box-shadow: 0 0 0 4px rgb(162 53 68 / 0.14); }
+.lh .lh-status.bad { color: var(--red-deep); }
+
+/* On a narrow window the menu is a row at the top */
+@media (max-width: 1279px) {
+  .lh #pageContent { padding-left: 0; padding-top: 58px; }
+  .lh [class*="dashboard-controls-chrome"]:not(:has(button, input)) { height: 14px; min-height: 0; padding: 0; overflow: hidden; }  /* a page without choices */
+  .lh .lh-menu {
+    inset: 8px 8px auto 8px;
+    flex-direction: row;
+    justify-content: space-between;
+    width: auto;
+    padding: 5px;
+    overflow: auto hidden;
+    scrollbar-width: none;
+    background: rgb(242 245 245 / 0.8);
+    -webkit-backdrop-filter: blur(16px) saturate(1.5);
+    backdrop-filter: blur(16px) saturate(1.5);
+  }
+  .lh .lh-menu .lh-brand, .lh .lh-menu .lh-foot > :not(.lh-status), .lh .lh-menu h2 { display: none; }
+  .lh .lh-menu nav { display: flex; }
+  .lh .lh-menu a { white-space: nowrap; }
+  /* A shadow at the side says that a table goes on there. The white covers it at the end of the table */
+  .lh [role="grid"] {
+    background: linear-gradient(to left, #fff 40%, rgb(255 255 255 / 0)) right / 40px 100% no-repeat local,
+      linear-gradient(to left, rgb(11 40 51 / 0.16), rgb(11 40 51 / 0)) right / 14px 100% no-repeat scroll !important;
+  }
+  .lh .lh-foot { margin: 0; padding: 0; }
+  .lh .lh-foot .lh-status { margin: 0; padding: 6px 10px; }
+  .lh.lh-one .lh-back, .lh.lh-one:has([data-testid="data-testid TimePicker Open Button"]) .lh-back { inset: auto auto 12px 16px; }
+}
+/* Then there is no room for four cards side by side. Grafana's grid only knows all or one, so here the cards flow */
+@media (min-width: 768px) and (max-width: 1279px) {
+  .lh .react-grid-layout { display: flex; flex-wrap: wrap; gap: 8px; height: auto !important; }
+  .lh .react-grid-layout > .react-grid-layout { width: 100% !important; }
+  .lh .react-grid-item { position: relative !important; flex: 1 1 100%; width: 100% !important; transform: none !important; }
+  .lh .react-grid-item:has(.lh-kpi, .lh-bars, .lh-empty.small),
+  .lh .react-grid-item:has([data-plugin-id="timeseries"]) { flex: 1 1 calc(50% - 4px); width: calc(50% - 4px) !important; }
+  /* A list or a sentence needs more lines when it gets narrower */
+  .lh .react-grid-item:has(.lh-list, .lh-title, .lh-alerts) { height: auto !important; }
+  .lh [data-plugin-id]:has(.lh-list, .lh-title, .lh-alerts) { position: relative !important; }
+  .lh section:has(.lh-list, .lh-title, .lh-alerts) { height: auto !important; padding-bottom: 8px; }
+  .lh section:has(.lh-list, .lh-title, .lh-alerts) [data-testid="data-testid panel content"] { flex: none; contain: layout; }
+  .lh section:has(.lh-list, .lh-title, .lh-alerts) [data-testid="data-testid panel"] { height: auto !important; }
+}
+/* On a phone a text is as high as it is. Grafana gives it the height it has on a desk, and the end was cut off */
+@media (max-width: 767px) {
+  .lh .lh-foot { display: none; }
+  .lh .lh-menu nav { padding-right: 5px; }
+  .lh .react-grid-item:has(:is([data-plugin-id="marcusolsson-dynamictext-panel"], [data-plugin-id="alertlist"])) { height: auto !important; }
+  .lh :is([data-plugin-id="marcusolsson-dynamictext-panel"], [data-plugin-id="alertlist"]) { position: relative !important; }
+  .lh :is([data-plugin-id="marcusolsson-dynamictext-panel"], [data-plugin-id="alertlist"]) section { height: auto !important; padding-bottom: 8px; }
+  .lh :is([data-plugin-id="marcusolsson-dynamictext-panel"], [data-plugin-id="alertlist"]) [data-testid="data-testid panel content"] { flex: none; contain: layout; }
+  .lh :is([data-plugin-id="marcusolsson-dynamictext-panel"], [data-plugin-id="alertlist"]) [data-testid="data-testid panel"] { height: auto !important; }
+  .lh .lh-list.two { display: block; }
+  .lh .lh-list.two li:nth-child(2) { border-top: 1px solid rgb(11 40 51 / 0.07); }
+  .lh .lh-list li:has(small) { grid-template-columns: 1fr; gap: 6px; }
+  .lh .lh-list li:has(small) .lh-side { display: flex; align-items: center; gap: 10px; }
+  .lh .lh-list .lh-side small { margin: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lh *, .lh *::before, .lh *::after { transition-duration: 1ms !important; animation-duration: 1ms !important; }
+}

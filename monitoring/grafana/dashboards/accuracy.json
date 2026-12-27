@@ -1,0 +1,1248 @@
+{
+ "uid": "accuracy",
+ "title": "Accuracy",
+ "description": "Can I trust the numbers?",
+ "tags": [
+  "lakehouse"
+ ],
+ "timezone": "browser",
+ "schemaVersion": 41,
+ "editable": false,
+ "graphTooltip": 0,
+ "refresh": "1m",
+ "time": {
+  "from": "now-24h",
+  "to": "now"
+ },
+ "links": [
+  {
+   "type": "dashboards",
+   "title": "Pages",
+   "tags": [
+    "lakehouse"
+   ],
+   "asDropdown": false
+  }
+ ],
+ "timepicker": {
+  "hidden": true,
+  "quick_ranges": [
+   {
+    "display": "Last hour",
+    "from": "now-1h",
+    "to": "now"
+   },
+   {
+    "display": "Last 6 hours",
+    "from": "now-6h",
+    "to": "now"
+   },
+   {
+    "display": "Last 24 hours",
+    "from": "now-24h",
+    "to": "now"
+   },
+   {
+    "display": "Last 2 days",
+    "from": "now-2d",
+    "to": "now"
+   },
+   {
+    "display": "Last 7 days",
+    "from": "now-7d",
+    "to": "now"
+   },
+   {
+    "display": "Last 30 days",
+    "from": "now-30d",
+    "to": "now"
+   },
+   {
+    "display": "Last 90 days",
+    "from": "now-90d",
+    "to": "now"
+   }
+  ],
+  "refresh_intervals": [
+   "1m",
+   "5m",
+   "15m",
+   "1h"
+  ]
+ },
+ "templating": {
+  "list": []
+ },
+ "annotations": {
+  "list": []
+ },
+ "panels": [
+  {
+   "type": "marcusolsson-dynamictext-panel",
+   "title": "",
+   "description": "What the page Accuracy says, in one sentence.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "platform-db"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "platform-db"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT CASE WHEN count(*) = 0 THEN 'Our copy hasn''t been compared with the HR system yet. The first load does that at its end, and after that it happens every morning.' WHEN sum(failed_count) = 0 THEN 'Our copy is right. The last comparison was <b>' || CASE WHEN max(checked_at) IS NULL THEN 'never' WHEN EXTRACT(EPOCH FROM now() - max(checked_at)) < 90 THEN 'just now' WHEN EXTRACT(EPOCH FROM now() - max(checked_at)) < 5400 THEN round(EXTRACT(EPOCH FROM now() - max(checked_at)) / 60) || ' minutes ago' WHEN EXTRACT(EPOCH FROM now() - max(checked_at)) < 172800 THEN round(EXTRACT(EPOCH FROM now() - max(checked_at)) / 3600) || ' hours ago' ELSE round(EXTRACT(EPOCH FROM now() - max(checked_at)) / 86400) || ' days ago' END || '</b>. It covered all <b>' || to_char(sum(checked_count), 'FM999,999,999,990') || '</b> records, column by column, and every one of them equals the HR system.' ELSE '<b>' || to_char(sum(failed_count), 'FM999,999,999,990') || CASE WHEN sum(failed_count) = 1 THEN ' </b> record differs' ELSE ' </b> records differ' END || ' from the HR system. The list below says where.' END AS lead FROM (SELECT * FROM (SELECT DISTINCT ON (check_name, table_name) * FROM ops.data_check ORDER BY check_name, table_name, id DESC) x WHERE check_name = 'source_vs_gold') c"
+    }
+   ],
+   "gridPos": {
+    "x": 0,
+    "y": 0,
+    "w": 24,
+    "h": 3
+   },
+   "fieldConfig": {
+    "defaults": {},
+    "overrides": []
+   },
+   "options": {
+    "renderMode": "allRows",
+    "content": "{{#each data}}<div class=\"lh-head\"><h1 class=\"lh-title\">Accuracy</h1> {{#if only}}<span class=\"lh-only\">Only <b>{{only}}</b><a href=\"{{everybody}}\">Show all companies</a></span>{{/if}}</div> <p class=\"lh-lead\">{{{lead}}}</p>{{/each}}",
+    "defaultContent": "<p class=\"lh-empty\">No data yet</p>",
+    "editor": {
+     "language": "html",
+     "format": "auto"
+    },
+    "editors": [],
+    "wrap": true,
+    "helpers": "",
+    "afterRender": "",
+    "styles": "",
+    "status": "",
+    "externalStyles": [],
+    "contentPartials": []
+   },
+   "transparent": true,
+   "id": 1
+  },
+  {
+   "type": "marcusolsson-dynamictext-panel",
+   "title": "Records that differ",
+   "description": "Must be 0. A change that is still on its way isn't counted.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "platform-db"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "platform-db"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT CASE WHEN count(*) = 0 THEN '\u2013' ELSE to_char(sum(failed_count), 'FM999,999,999,990') END AS value, CASE WHEN sum(failed_count) > 0 THEN 'bad' END AS tone, CASE WHEN count(*) = 0 THEN 'Not compared yet.' ELSE 'of ' || to_char(sum(checked_count), 'FM999,999,999,990') || ' compared with the HR system.' END AS note FROM (SELECT * FROM (SELECT DISTINCT ON (check_name, table_name) * FROM ops.data_check ORDER BY check_name, table_name, id DESC) x WHERE check_name = 'source_vs_gold') c"
+    }
+   ],
+   "gridPos": {
+    "x": 0,
+    "y": 3,
+    "w": 6,
+    "h": 5
+   },
+   "fieldConfig": {
+    "defaults": {},
+    "overrides": []
+   },
+   "options": {
+    "renderMode": "allRows",
+    "content": "{{#each data}}{{#if quiet}}<div class=\"lh-kpi {{tone}}\"><div class=\"lh-value\">{{value}}</div> {{#if share}}<div class=\"lh-meter\"><i style=\"width:{{share}}%\"></i></div>{{/if}} <div class=\"lh-note\">{{note}}</div></div>{{else}}<div><a class=\"lh-kpi {{tone}}\" href=\"#Does our copy equal the HR system?\"><div class=\"lh-value\">{{value}}</div> {{#if share}}<div class=\"lh-meter\"><i style=\"width:{{share}}%\"></i></div>{{/if}} <div class=\"lh-note\">{{note}}</div></a></div>{{/if}}{{/each}}",
+    "defaultContent": "<p class=\"lh-empty small\">No data yet</p>",
+    "editor": {
+     "language": "html",
+     "format": "auto"
+    },
+    "editors": [],
+    "wrap": true,
+    "helpers": "",
+    "afterRender": "",
+    "styles": "",
+    "status": "",
+    "externalStyles": [],
+    "contentPartials": []
+   },
+   "id": 2
+  },
+  {
+   "type": "marcusolsson-dynamictext-panel",
+   "title": "Mistakes in the history",
+   "description": "At any moment there is exactly one true version of a record: no gaps, no overlaps.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "platform-db"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "platform-db"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT CASE WHEN count(*) = 0 THEN '\u2013' ELSE to_char(sum(failed_count), 'FM999,999,999,990') END AS value, CASE WHEN sum(failed_count) > 0 THEN 'bad' END AS tone, CASE WHEN count(*) = 0 THEN 'Not checked yet.' ELSE 'in ' || to_char(sum(checked_count), 'FM999,999,999,990') || ' versions of ' || to_char(sum((details->>'records')::bigint), 'FM999,999,999,990') || ' records.' END AS note FROM (SELECT DISTINCT ON (check_name, table_name) * FROM ops.data_check ORDER BY check_name, table_name, id DESC) c WHERE check_name = 'scd2_valid'"
+    }
+   ],
+   "gridPos": {
+    "x": 6,
+    "y": 3,
+    "w": 6,
+    "h": 5
+   },
+   "fieldConfig": {
+    "defaults": {},
+    "overrides": []
+   },
+   "options": {
+    "renderMode": "allRows",
+    "content": "{{#each data}}{{#if quiet}}<div class=\"lh-kpi {{tone}}\"><div class=\"lh-value\">{{value}}</div> {{#if share}}<div class=\"lh-meter\"><i style=\"width:{{share}}%\"></i></div>{{/if}} <div class=\"lh-note\">{{note}}</div></div>{{else}}<div><a class=\"lh-kpi {{tone}}\" href=\"#How much history do we keep?\"><div class=\"lh-value\">{{value}}</div> {{#if share}}<div class=\"lh-meter\"><i style=\"width:{{share}}%\"></i></div>{{/if}} <div class=\"lh-note\">{{note}}</div></a></div>{{/if}}{{/each}}",
+    "defaultContent": "<p class=\"lh-empty small\">No data yet</p>",
+    "editor": {
+     "language": "html",
+     "format": "auto"
+    },
+    "editors": [],
+    "wrap": true,
+    "helpers": "",
+    "afterRender": "",
+    "styles": "",
+    "status": "",
+    "externalStyles": [],
+    "contentPartials": []
+   },
+   "id": 3
+  },
+  {
+   "type": "marcusolsson-dynamictext-panel",
+   "title": "Report checks passed",
+   "description": "Rules both reports have to obey. If one fails, the reports keep their content from before.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "platform-db"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "platform-db"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "WITH f AS (SELECT count(*) AS everything, count(*) FILTER (WHERE status = 'pass') AS passed, count(*) FILTER (WHERE status IN ('fail', 'error', 'runtime error')) AS failed, count(*) FILTER (WHERE status = 'warn') AS warned, max(run_at) AS at FROM ops.dbt_result WHERE resource_type IN ('test', 'unit_test') AND invocation_id = (SELECT invocation_id FROM ops.dbt_result WHERE resource_type IN ('test', 'model') GROUP BY invocation_id HAVING count(*) > 50 ORDER BY max(run_at) DESC LIMIT 1)) SELECT CASE WHEN everything = 0 THEN '\u2013' WHEN passed = everything THEN 'All ' || everything ELSE passed || ' of ' || everything END AS value, CASE WHEN failed > 0 THEN 'bad' WHEN warned > 0 THEN 'warn' END AS tone, failed + warned = 0 AS quiet, coalesce(round(100.0 * (passed) / nullif(everything, 0)), 0) AS share, CASE WHEN everything = 0 THEN 'The reports haven''t been built yet.' ELSE 'in the last build, ' || CASE WHEN at IS NULL THEN 'never' WHEN EXTRACT(EPOCH FROM now() - at) < 90 THEN 'just now' WHEN EXTRACT(EPOCH FROM now() - at) < 5400 THEN round(EXTRACT(EPOCH FROM now() - at) / 60) || ' minutes ago' WHEN EXTRACT(EPOCH FROM now() - at) < 172800 THEN round(EXTRACT(EPOCH FROM now() - at) / 3600) || ' hours ago' ELSE round(EXTRACT(EPOCH FROM now() - at) / 86400) || ' days ago' END || '.' END || CASE WHEN failed + warned = 0 THEN '' WHEN failed = 0 THEN ' ' || to_char(warned, 'FM999,999,999,990') || CASE WHEN warned = 1 THEN ' warning' ELSE ' warnings' END || ', nothing was stopped.' ELSE ' The list below says which ones.' END AS note FROM f"
+    }
+   ],
+   "gridPos": {
+    "x": 12,
+    "y": 3,
+    "w": 6,
+    "h": 5
+   },
+   "fieldConfig": {
+    "defaults": {},
+    "overrides": []
+   },
+   "options": {
+    "renderMode": "allRows",
+    "content": "{{#each data}}{{#if quiet}}<div class=\"lh-kpi {{tone}}\"><div class=\"lh-value\">{{value}}</div> {{#if share}}<div class=\"lh-meter\"><i style=\"width:{{share}}%\"></i></div>{{/if}} <div class=\"lh-note\">{{note}}</div></div>{{else}}<div><a class=\"lh-kpi {{tone}}\" href=\"#Report checks that failed\"><div class=\"lh-value\">{{value}}</div> {{#if share}}<div class=\"lh-meter\"><i style=\"width:{{share}}%\"></i></div>{{/if}} <div class=\"lh-note\">{{note}}</div></a></div>{{/if}}{{/each}}",
+    "defaultContent": "<p class=\"lh-empty small\">No data yet</p>",
+    "editor": {
+     "language": "html",
+     "format": "auto"
+    },
+    "editors": [],
+    "wrap": true,
+    "helpers": "",
+    "afterRender": "",
+    "styles": "",
+    "status": "",
+    "externalStyles": [],
+    "contentPartials": []
+   },
+   "id": 4
+  },
+  {
+   "type": "marcusolsson-dynamictext-panel",
+   "title": "Records we refused",
+   "description": "Refused on purpose, because something in them can't be right. In the last 30 days. Employees our ranking couldn't advise aren't counted here, but they are in the list below.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "platform-db"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "platform-db"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "WITH f AS (SELECT coalesce(sum(row_count), 0) AS refused, coalesce(sum(row_count) FILTER (WHERE pipeline = 'hr_history'), 0) AS hr FROM ops.rejected_rows WHERE pipeline <> 'recommendations' AND recorded_at > now() - interval '30 days') SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM ops.job_run WHERE layer = 'bronze') THEN '\u2013' ELSE to_char(refused, 'FM999,999,999,990') END AS value, refused = 0 AS quiet, CASE WHEN NOT EXISTS (SELECT 1 FROM ops.job_run WHERE layer = 'bronze') THEN 'Nothing has come in yet.' WHEN refused = 0 THEN 'Everything we got in the last 30 days could be used.' ELSE 'in 30 days, each with a reason. ' || CASE WHEN hr = 0 THEN 'All came from the insurers, who have to correct them.' WHEN hr = refused THEN 'All came from the HR system.' ELSE to_char(refused - hr, 'FM999,999,999,990') || ' came from the insurers, ' || to_char(hr, 'FM999,999,999,990') || ' from the HR system.' END END AS note FROM f"
+    }
+   ],
+   "gridPos": {
+    "x": 18,
+    "y": 3,
+    "w": 6,
+    "h": 5
+   },
+   "fieldConfig": {
+    "defaults": {},
+    "overrides": []
+   },
+   "options": {
+    "renderMode": "allRows",
+    "content": "{{#each data}}{{#if quiet}}<div class=\"lh-kpi {{tone}}\"><div class=\"lh-value\">{{value}}</div> {{#if share}}<div class=\"lh-meter\"><i style=\"width:{{share}}%\"></i></div>{{/if}} <div class=\"lh-note\">{{note}}</div></div>{{else}}<div><a class=\"lh-kpi {{tone}}\" href=\"#What we refused, and why\"><div class=\"lh-value\">{{value}}</div> {{#if share}}<div class=\"lh-meter\"><i style=\"width:{{share}}%\"></i></div>{{/if}} <div class=\"lh-note\">{{note}}</div></a></div>{{/if}}{{/each}}",
+    "defaultContent": "<p class=\"lh-empty small\">No data yet</p>",
+    "editor": {
+     "language": "html",
+     "format": "auto"
+    },
+    "editors": [],
+    "wrap": true,
+    "helpers": "",
+    "afterRender": "",
+    "styles": "",
+    "status": "",
+    "externalStyles": [],
+    "contentPartials": []
+   },
+   "id": 5
+  },
+  {
+   "type": "table",
+   "title": "Does our copy equal the HR system?",
+   "description": "Every row and every column, once a day. Only the moment of the last save is left out: saving a record without changing it isn't a change.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "platform-db"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "platform-db"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT coalesce(l.label, table_name) AS \"What\", CASE WHEN passed THEN 'Equal' ELSE 'Different' END AS \"Result\", checked_count AS \"Compared\", failed_count AS \"Different\", skipped_count AS \"On the way\" FROM (SELECT * FROM (SELECT DISTINCT ON (check_name, table_name) * FROM ops.data_check ORDER BY check_name, table_name, id DESC) x WHERE check_name = 'source_vs_gold') c LEFT JOIN ops.label l ON l.kind = 'table' AND l.name = table_name ORDER BY passed, l.sort_order"
+    }
+   ],
+   "gridPos": {
+    "x": 0,
+    "y": 8,
+    "w": 12,
+    "h": 15
+   },
+   "fieldConfig": {
+    "defaults": {
+     "noValue": "The first load makes the first comparison. After that it runs every morning.",
+     "custom": {
+      "align": "auto",
+      "filterable": false,
+      "minWidth": 80,
+      "wrapHeaderText": false
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Result"
+      },
+      "properties": [
+       {
+        "id": "mappings",
+        "value": [
+         {
+          "type": "value",
+          "options": {
+           "Done": {
+            "color": "#01535a",
+            "text": "Done",
+            "index": 0
+           },
+           "Nothing new": {
+            "color": "#4f646c",
+            "text": "Nothing new",
+            "index": 1
+           },
+           "Running": {
+            "color": "#6d5ae6",
+            "text": "Running",
+            "index": 2
+           },
+           "Failed": {
+            "color": "#a23544",
+            "text": "Failed",
+            "index": 3
+           },
+           "Equal": {
+            "color": "#01535a",
+            "text": "Equal",
+            "index": 4
+           },
+           "Different": {
+            "color": "#a23544",
+            "text": "Different",
+            "index": 5
+           },
+           "Warning": {
+            "color": "#7d4a00",
+            "text": "Warning",
+            "index": 6
+           },
+           "Yes": {
+            "color": "#01535a",
+            "text": "Yes",
+            "index": 7
+           },
+           "Not yet": {
+            "color": "#a23544",
+            "text": "Not yet",
+            "index": 8
+           },
+           "No longer checked": {
+            "color": "#4f646c",
+            "text": "No longer checked",
+            "index": 9
+           }
+          }
+         }
+        ]
+       },
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "color-text"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "What"
+      },
+      "properties": [
+       {
+        "id": "custom.filterable",
+        "value": true
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Compared"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "locale"
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Result"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 70
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Compared"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 84
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Different"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 80
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "On the way"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 88
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "What"
+      },
+      "properties": [
+       {
+        "id": "custom.minWidth",
+        "value": 150
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "showHeader": true,
+    "cellHeight": "sm",
+    "enablePagination": true
+   },
+   "id": 6
+  },
+  {
+   "type": "table",
+   "title": "How much history do we keep?",
+   "description": "Every change makes a new version, so we can say what was true on any day.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "platform-db"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "platform-db"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT coalesce(l.label, table_name) AS \"What\", (details->>'records')::bigint AS \"Records\", checked_count AS \"Versions\", round(checked_count::numeric / nullif((details->>'records')::bigint, 0), 1) AS \"Per record\", (details->>'records')::bigint - (details->>'active')::bigint AS \"Removed\" FROM (SELECT DISTINCT ON (check_name, table_name) * FROM ops.data_check ORDER BY check_name, table_name, id DESC) c LEFT JOIN ops.label l ON l.kind = 'table' AND l.name = table_name WHERE check_name = 'scd2_valid' ORDER BY checked_count DESC"
+    }
+   ],
+   "gridPos": {
+    "x": 12,
+    "y": 8,
+    "w": 12,
+    "h": 15
+   },
+   "fieldConfig": {
+    "defaults": {
+     "noValue": "No history yet",
+     "custom": {
+      "align": "auto",
+      "filterable": false,
+      "minWidth": 80,
+      "wrapHeaderText": false
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "What"
+      },
+      "properties": [
+       {
+        "id": "custom.filterable",
+        "value": true
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Records"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "locale"
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Versions"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "locale"
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Removed"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "locale"
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Records"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 74
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Versions"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 76
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Per record"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 88
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Removed"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 80
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "What"
+      },
+      "properties": [
+       {
+        "id": "custom.minWidth",
+        "value": 150
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Per record"
+      },
+      "properties": [
+       {
+        "id": "decimals",
+        "value": 1
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Per record"
+      },
+      "properties": [
+       {
+        "id": "noValue",
+        "value": "\u2013"
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "showHeader": true,
+    "cellHeight": "sm",
+    "enablePagination": true
+   },
+   "id": 7
+  },
+  {
+   "type": "marcusolsson-dynamictext-panel",
+   "title": "What we check",
+   "description": "Each line is a promise. The state says whether it holds.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "platform-db"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "platform-db"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT coalesce(l.label, check_name) AS name, l.explanation, CASE WHEN bool_and(passed) THEN 'True' ELSE 'Not true' END AS state, CASE WHEN bool_and(passed) THEN '' ELSE 'bad' END AS tone, 'Checked ' || CASE WHEN max(checked_at) IS NULL THEN 'never' WHEN EXTRACT(EPOCH FROM now() - max(checked_at)) < 90 THEN 'just now' WHEN EXTRACT(EPOCH FROM now() - max(checked_at)) < 5400 THEN round(EXTRACT(EPOCH FROM now() - max(checked_at)) / 60) || ' minutes ago' WHEN EXTRACT(EPOCH FROM now() - max(checked_at)) < 172800 THEN round(EXTRACT(EPOCH FROM now() - max(checked_at)) / 3600) || ' hours ago' ELSE round(EXTRACT(EPOCH FROM now() - max(checked_at)) / 86400) || ' days ago' END AS detail FROM (SELECT DISTINCT ON (check_name, table_name) * FROM ops.data_check ORDER BY check_name, table_name, id DESC) c LEFT JOIN ops.label l ON l.kind = 'check' AND l.name = check_name GROUP BY 1, 2, l.sort_order ORDER BY l.sort_order"
+    }
+   ],
+   "gridPos": {
+    "x": 0,
+    "y": 23,
+    "w": 24,
+    "h": 10
+   },
+   "fieldConfig": {
+    "defaults": {},
+    "overrides": []
+   },
+   "options": {
+    "renderMode": "allRows",
+    "content": "<ul class=\"lh-list two\"> {{#each data}}<li><div><strong>{{#if link}}<a href=\"{{link}}\">{{name}}</a>{{else}}{{name}}{{/if}}</strong><small>{{explanation}}</small></div> <div class=\"lh-side\"><span class=\"lh-pill {{tone}}\">{{state}}</span><small>{{detail}}</small></div></li>{{/each}}</ul>",
+    "defaultContent": "<p class=\"lh-empty\">Nothing has been checked yet</p>",
+    "editor": {
+     "language": "html",
+     "format": "auto"
+    },
+    "editors": [],
+    "wrap": true,
+    "helpers": "",
+    "afterRender": "",
+    "styles": "",
+    "status": "",
+    "externalStyles": [],
+    "contentPartials": []
+   },
+   "id": 8
+  },
+  {
+   "type": "table",
+   "title": "What we refused, and why",
+   "description": "Records from the insurers and from the HR system that we couldn't use, with one example each, so that whoever sent them can correct them. Our ranking: enrollments it couldn't make a list of plans for.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "platform-db"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "platform-db"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT recorded_at AS \"When\", CASE pipeline WHEN 'plan_feed' THEN 'Insurers' WHEN 'hr_history' THEN 'HR system' WHEN 'recommendations' THEN 'Our ranking' ELSE pipeline END AS \"From\", coalesce(l.label, table_name) AS \"What\", upper(left(CASE WHEN reason = 'different lines for the same key' THEN 'lines that contradict each other' WHEN reason ~ '^\\w+: a value that doesn''t fit' THEN 'a value we can''t read. We left it empty: ' || replace(split_part(reason, ':', 1), '_', ' ') WHEN reason LIKE 'TRUNCATE%' THEN 'somebody emptied the whole table at once. See docs/runbook.md, Resync' WHEN reason LIKE 'The log has no complete old rows%' THEN 'the HR database didn''t say what the record was before. See docs/runbook.md, Resync' ELSE reason END, 1)) || substr(CASE WHEN reason = 'different lines for the same key' THEN 'lines that contradict each other' WHEN reason ~ '^\\w+: a value that doesn''t fit' THEN 'a value we can''t read. We left it empty: ' || replace(split_part(reason, ':', 1), '_', ' ') WHEN reason LIKE 'TRUNCATE%' THEN 'somebody emptied the whole table at once. See docs/runbook.md, Resync' WHEN reason LIKE 'The log has no complete old rows%' THEN 'the HR database didn''t say what the record was before. See docs/runbook.md, Resync' ELSE reason END, 2) AS \"Why\", row_count AS \"Records\", replace(replace(replace(replace(translate(coalesce(example, ''), '{}''\"', ''), '_source_file: plan_feed/', 'file: '), 'plan_id:', 'plan:'), 'rating_area_id:', 'area:'), 'onboarding_period_id:', 'enrollment:') AS \"Example\" FROM ops.rejected_rows LEFT JOIN ops.label l ON l.kind = 'table' AND l.name = table_name ORDER BY id DESC LIMIT 100"
+    }
+   ],
+   "gridPos": {
+    "x": 0,
+    "y": 33,
+    "w": 24,
+    "h": 9
+   },
+   "fieldConfig": {
+    "defaults": {
+     "noValue": "Nothing was refused",
+     "custom": {
+      "align": "auto",
+      "filterable": false,
+      "minWidth": 80,
+      "wrapHeaderText": true
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Why"
+      },
+      "properties": [
+       {
+        "id": "custom.wrapText",
+        "value": true
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Example"
+      },
+      "properties": [
+       {
+        "id": "custom.wrapText",
+        "value": true
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "When"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "time:D MMM, HH:mm"
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Records"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "locale"
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "When"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 110
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "From"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 90
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "What"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 180
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Records"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 80
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Why"
+      },
+      "properties": [
+       {
+        "id": "custom.minWidth",
+        "value": 190
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Example"
+      },
+      "properties": [
+       {
+        "id": "custom.minWidth",
+        "value": 190
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "showHeader": true,
+    "cellHeight": "sm",
+    "enablePagination": true
+   },
+   "id": 9
+  },
+  {
+   "type": "table",
+   "title": "Report checks that failed",
+   "description": "In the last 7 days, each rule once: when it was last broken, and by how many rows. The last column says whether the same check has passed since then.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "platform-db"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "platform-db"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT run_at AS \"When\", upper(left(replace(regexp_replace(name, '^assert_', ''), '_', ' '), 1)) || substr(replace(regexp_replace(name, '^assert_', ''), '_', ' '), 2) AS \"Rule\", CASE WHEN status = 'warn' THEN 'Warning' ELSE 'Failed' END AS \"Result\", coalesce(failures, 0) AS \"Rows\", CASE WHEN message ~ 'if (!=|>) ?0$' THEN 'Not one is allowed.' WHEN message ~ 'if > ?\\d+$' THEN 'Up to ' || substring(message FROM '\\d+$') || ' are allowed.' ELSE coalesce(message, '') END AS \"How many are allowed\", CASE WHEN EXISTS (SELECT 1 FROM ops.dbt_result n WHERE n.node_id = r.node_id AND n.id > r.id AND n.status IN ('pass', 'success')) THEN 'Yes' WHEN NOT EXISTS (SELECT 1 FROM ops.dbt_result n WHERE n.node_id = r.node_id AND n.invocation_id = (SELECT invocation_id FROM ops.dbt_result WHERE resource_type IN ('test', 'model') GROUP BY invocation_id HAVING count(*) > 50 ORDER BY max(run_at) DESC LIMIT 1)) THEN 'No longer checked' ELSE 'Not yet' END AS \"Solved?\" FROM (SELECT DISTINCT ON (node_id, status = 'warn') * FROM ops.dbt_result WHERE status IN ('fail', 'error', 'warn', 'runtime error') AND run_at > now() - interval '7 days' ORDER BY node_id, status = 'warn', id DESC) r ORDER BY id DESC"
+    }
+   ],
+   "gridPos": {
+    "x": 0,
+    "y": 42,
+    "w": 24,
+    "h": 8
+   },
+   "fieldConfig": {
+    "defaults": {
+     "noValue": "No report check failed in the last 7 days",
+     "custom": {
+      "align": "auto",
+      "filterable": false,
+      "minWidth": 80,
+      "wrapHeaderText": true
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Result"
+      },
+      "properties": [
+       {
+        "id": "mappings",
+        "value": [
+         {
+          "type": "value",
+          "options": {
+           "Done": {
+            "color": "#01535a",
+            "text": "Done",
+            "index": 0
+           },
+           "Nothing new": {
+            "color": "#4f646c",
+            "text": "Nothing new",
+            "index": 1
+           },
+           "Running": {
+            "color": "#6d5ae6",
+            "text": "Running",
+            "index": 2
+           },
+           "Failed": {
+            "color": "#a23544",
+            "text": "Failed",
+            "index": 3
+           },
+           "Equal": {
+            "color": "#01535a",
+            "text": "Equal",
+            "index": 4
+           },
+           "Different": {
+            "color": "#a23544",
+            "text": "Different",
+            "index": 5
+           },
+           "Warning": {
+            "color": "#7d4a00",
+            "text": "Warning",
+            "index": 6
+           },
+           "Yes": {
+            "color": "#01535a",
+            "text": "Yes",
+            "index": 7
+           },
+           "Not yet": {
+            "color": "#a23544",
+            "text": "Not yet",
+            "index": 8
+           },
+           "No longer checked": {
+            "color": "#4f646c",
+            "text": "No longer checked",
+            "index": 9
+           }
+          }
+         }
+        ]
+       },
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "color-text"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Solved?"
+      },
+      "properties": [
+       {
+        "id": "mappings",
+        "value": [
+         {
+          "type": "value",
+          "options": {
+           "Done": {
+            "color": "#01535a",
+            "text": "Done",
+            "index": 0
+           },
+           "Nothing new": {
+            "color": "#4f646c",
+            "text": "Nothing new",
+            "index": 1
+           },
+           "Running": {
+            "color": "#6d5ae6",
+            "text": "Running",
+            "index": 2
+           },
+           "Failed": {
+            "color": "#a23544",
+            "text": "Failed",
+            "index": 3
+           },
+           "Equal": {
+            "color": "#01535a",
+            "text": "Equal",
+            "index": 4
+           },
+           "Different": {
+            "color": "#a23544",
+            "text": "Different",
+            "index": 5
+           },
+           "Warning": {
+            "color": "#7d4a00",
+            "text": "Warning",
+            "index": 6
+           },
+           "Yes": {
+            "color": "#01535a",
+            "text": "Yes",
+            "index": 7
+           },
+           "Not yet": {
+            "color": "#a23544",
+            "text": "Not yet",
+            "index": 8
+           },
+           "No longer checked": {
+            "color": "#4f646c",
+            "text": "No longer checked",
+            "index": 9
+           }
+          }
+         }
+        ]
+       },
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "color-text"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Rule"
+      },
+      "properties": [
+       {
+        "id": "custom.wrapText",
+        "value": true
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "How many are allowed"
+      },
+      "properties": [
+       {
+        "id": "custom.wrapText",
+        "value": true
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "When"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "time:D MMM, HH:mm"
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Rows"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "locale"
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "When"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 110
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Result"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 90
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Rows"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 70
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Solved?"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 140
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Rule"
+      },
+      "properties": [
+       {
+        "id": "custom.minWidth",
+        "value": 220
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "How many are allowed"
+      },
+      "properties": [
+       {
+        "id": "custom.minWidth",
+        "value": 180
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "showHeader": true,
+    "cellHeight": "sm",
+    "enablePagination": true
+   },
+   "id": 10
+  }
+ ]
+}

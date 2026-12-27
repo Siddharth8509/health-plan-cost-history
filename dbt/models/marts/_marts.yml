@@ -1,0 +1,192 @@
+version: 2
+
+models:
+  - name: mrt_main_enrollment_report
+    description: >
+      One row per enrollment: who chose what, what it costs, where it stands, whether they followed our advice, and
+      whether the insurer changed the plan afterwards. For account managers and the operations team.
+    # An empty number would pass a comparison without a sound, hence the coalesce. These three look at what the application
+    # saved, so a single wrong row warns (see too_many_wrong_rows in dbt_project.yml).
+    data_tests:
+      - dbt_utils.expression_is_true:
+          name: enrollment_costs_add_up
+          arguments:
+            expression: "coalesce(abs(premium - employer_monthly_contribution - employee_monthly_contribution) < 0.02, false)"
+          config: { where: "premium is not null", warn_if: ">0", error_if: ">{{ var('too_many_wrong_rows') }}" }
+      - dbt_utils.expression_is_true:
+          name: enrollment_plan_covers_someone
+          arguments: { expression: "coalesce(people_covered between 1 and household_size, false)" }
+          config: { where: "is_submitted", warn_if: ">0", error_if: ">{{ var('too_many_wrong_rows') }}" }
+      - dbt_utils.expression_is_true:
+          name: nobody_decides_before_the_window_opens
+          arguments: { expression: "coalesce(days_until_decision >= 0, false)" }
+          config: { where: "is_submitted or waived_reason is not null", warn_if: ">0", error_if: ">{{ var('too_many_wrong_rows') }}" }
+    columns:
+      - name: onboarding_period_id
+        description: The enrollment. One row each.
+        data_tests: [unique, not_null]
+      - name: enrollment_type
+        description: SHOPPING when a plan was chosen here, REPORTING when somebody only reported a plan they already had.
+      - name: is_latest_enrollment
+        description: True for the newest enrollment of an employee. Filter on it for one row per employee.
+      - name: employer_id
+        data_tests:
+          - relationships: { arguments: { to: ref('stg_employer'), field: employer_id } }
+      - name: employee_id
+        data_tests:
+          - relationships: { arguments: { to: ref('stg_employee'), field: employee_id } }
+      - name: enrollment_status
+        description: >
+          Where the enrollment stands, in the words of the operations team. "Coverage Ended" means that it did run,
+          "Cancelled" that it never started, "Unknown" that the application has a state we don't know. The rules are in the
+          macro enrollment_status.
+        data_tests: [not_null]
+      - name: days_until_decision
+        description: Days between the start of the window and the choice (or the waiver).
+      - name: submission_type
+        description: >
+          Who handed in the choice. BY_EMPLOYEE, BY_AGENT, BY_OPERATOR, BY_EMPLOYER_ADMIN, SELF_REPORTED for a plan they
+          already had, or AUTOMATIC when the application did it, for example because a child turned 26.
+      - name: people_covered
+        description: How many people of the household the medical plan covers. Also filled for a plan that is only in the cart.
+      - name: compared_with_last_year
+        description: >
+          Whether somebody kept their plan. "Not applicable" without a plan now, without insurance last year, or when one
+          of the two was typed in by hand and can't be compared.
+        data_tests:
+          - accepted_values: { arguments: { values: [Same plan, Different plan, Not applicable] } }
+      - name: share_of_allowance_used
+        description: 1 means that nothing of the allowance is left over.
+      - name: chose_a_recommended_plan
+        description: >
+          Is the chosen plan one of our five? Empty when nothing was chosen, when we had no advice, or when the
+          application made the choice itself.
+      - name: rank_of_chosen_plan
+        description: 1 when they chose our first advice. Empty when the plan wasn't on the list.
+        data_tests:
+          - dbt_utils.accepted_range: { arguments: { min_value: 1, max_value: 5 } }
+      - name: deductible_when_chosen
+        description: >
+          The yearly deductible for one person that the insurer promised at the moment of the choice, from the plan
+          snapshot. Empty without a choice.
+      - name: was_plan_corrected
+        description: The insurer changed the deductible or the yearly limit after the choice. These people need a call.
+      - name: was_plan_withdrawn
+        description: The insurer stopped selling the plan.
+
+  - name: mrt_affordability_report
+    description: >
+      One row per employee and month: is the allowance enough to make the cheapest silver plan affordable by law?
+      Address, class, pay and allowance are the ones on the 1st of that month, not today's, and so is the size of the company.
+      An employee or a company that was deleted later keeps the months before that. For employers and their compliance
+      advisers. A month in the future is a forecast based on what we know today.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments: { combination_of_columns: [employee_id, month] }
+      - same_number_of_rows_as: { arguments: { other: ref('int_employee_months') } }
+      - dbt_utils.expression_is_true:
+          name: affordability_agrees_with_its_numbers
+          arguments: { expression: "coalesce((affordability = 'Affordable') = (allowance_missing = 0), false)" }
+          config: { where: "affordability in ('Affordable', 'Not affordable')" }
+    columns:
+      - name: employee_id
+        data_tests: [not_null]
+      - name: month
+        description: The 1st of the month the row is about.
+        data_tests: [not_null]
+      - name: is_forecast
+        description: True for months that haven't started yet.
+      - name: was_entered_late
+        description: The employer added this employee after the 1st of the month, so the first known values are used.
+      - name: monthly_income
+        description: >
+          The "rate of pay" method: a twelfth of the yearly pay, or 130 hours for full-time employees paid by the hour. The pay on
+          the first day of the plan year counts, unless it is lower now. We don't know the rest of the household's income.
+      - name: silver_plan_premium
+        description: Monthly price of the cheapest silver plan for the employee alone, at their address and age.
+      - name: silver_plans_available
+        description: How many silver plans there were to choose from. 0 when there was none.
+      - name: monthly_allowance
+        description: What the employer pays an employee without family, for this class and age. Empty when the class gets nothing.
+      - name: employee_pays
+        description: Silver plan premium minus allowance, never below zero.
+      - name: percent_of_income
+        description: The yearly percentage from the IRS, from the seed affordability_threshold_by_year. Empty as long as it isn't there.
+      - name: can_be_fined
+        description: >
+          The employer can get a fine for this employee: it is a large employer, the employee works full time, and the
+          allowance is too low or there is none. (Without one, the employer may offer a group plan instead. We can't see
+          that.) For everybody else a low allowance matters to the employee, not to the tax office.
+        data_tests: [not_null]
+      - name: affordability
+        description: >
+          The answer. Affordable, Not affordable, or why there is no answer. "No allowance for this class" means that the
+          employer pays nothing for these people, as many do for part-time staff. "Incomplete record": the pay, the kind of
+          work, the class, the address or the date of birth is missing. "No percentage yet": the IRS percentage for that year
+          isn't in the seed yet.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [Affordable, Not affordable, No allowance for this class, No silver plan at this address, Incomplete record,
+                         No percentage yet]
+      - name: allowance_missing
+        description: How much more allowance per month would make it affordable.
+
+  - name: mrt_business_figures
+    description: >
+      The totals behind the dashboards: one row per question (topic), plan year, day, company and answer (item). No
+      personal data. Copied to the platform database after every build, because Grafana should show a total in
+      milliseconds and never see a person.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments: { combination_of_columns: [topic, plan_year, day, company, item] }
+    columns:
+      - name: topic
+        description: >
+          The question. covered_today and covered_by_month: who has health insurance that the insurer confirmed.
+          enrollment: what everybody answered. decided: on which day. progress: how far the chosen plans are. advice: did
+          they take one of our five picks. plan_level and insurer: what they chose. company_pays and employee_pays: what it
+          costs. needs_a_call: whose plan changed after the choice, while they still have or expect it. plans_compared and
+          plans_on_sale: what there is to choose from. allowance: is it high enough by law. allowance_missing: how many
+          dollars short. allowance_fine: for how many employees the company can be fined. allowance_state: the answers of
+          allowance, per state. allowance_limit: the share of pay that basic insurance may cost, in percent.
+          An employee counts once per plan year, in needs_a_call too. Three exceptions: covered_by_month and the allowance
+          topics count an employee once per month, the item People of covered_today counts the family as well, and
+          plans_compared, plans_on_sale and allowance_limit don't count people.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [covered_today, covered_by_month, enrollment, decided, progress, advice, plan_level, insurer, company_pays,
+                         employee_pays, needs_a_call, plans_compared, plans_on_sale, allowance, allowance_missing,
+                         allowance_fine, allowance_state, allowance_limit]
+      - name: plan_year
+        data_tests: [not_null]
+      - name: day
+        description: The day or the 1st of the month the figure is about. Empty for a figure about the whole plan year.
+      - name: company
+        description: The employer, or the state for allowance_state. Empty for a figure about all of them.
+      - name: item
+        description: The answer the figure counts, in the words a dashboard shows.
+        data_tests:
+          - not_null
+          # The dashboards look for exactly these words. Insurers are left out: their names come from the data.
+          - accepted_values:
+              arguments:
+                values: [Employees, People, Chose a plan, Said no, Still deciding, Missed the deadline, Invitation cancelled,
+                         Waiting for the insurer, Confirmed by the insurer, Covered now, Coverage ended, Cancelled before it started, Unknown,
+                         Our first pick, Our second pick, Our third pick, Our fourth pick, Our fifth pick, Another plan,
+                         Catastrophic, Bronze, Silver, Gold, Platinum, Other plan, Plan no longer sold, Costs of the plan changed,
+                         Per household, Enough, Too low, No allowance, No plan nearby, No percentage yet, Incomplete record,
+                         Per month, Percent of pay]
+              config: { where: "topic not in ('insurer', 'plans_on_sale')" }
+      - name: sort_order
+        description: The order in which the answers of one topic are shown. 0 means by size.
+        data_tests: [not_null]
+      - name: value
+        description: >
+          How many. For allowance_missing, dollars in that month. For allowance_limit, a percentage. For company_pays and
+          employee_pays, the monthly amounts of everybody who chose a plan for that year, added up: divide them by
+          plan_level for an average. It isn't what is paid in one month, because some of those plans have ended.
+        data_tests: [not_null]

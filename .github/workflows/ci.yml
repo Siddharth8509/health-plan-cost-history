@@ -1,0 +1,61 @@
+# The same checks as the commit hook, plus what the hook skips because it takes longer.
+# Run the full suite locally with run.cmd test all.
+name: checks
+on:
+  pull_request:
+  push:
+    branches: [main]
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+
+jobs:
+  code:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      # Random passwords for this run only. Compose needs every name to exist.
+      - run: sed -E "s/^([A-Z_]+)=$/\1=$(openssl rand -hex 16)/" .env.example > .env
+      - run: docker compose --profile dev build dev dag-tests
+      - run: docker compose --profile dev run --rm -T dev bash scripts/check.sh
+      - run: docker compose --profile dev run --rm -T dag-tests
+      - run: docker compose --profile dev run --rm -T database-tests
+
+  # run.ps1 and the other scripts, in the PowerShell that every Windows has. Docker is pretended.
+  scripts:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: .\scripts\test-scripts.ps1
+        shell: powershell
+
+  dbt:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: sed -E "s/^([A-Z_]+)=$/\1=$(openssl rand -hex 16)/" .env.example > .env
+      - run: docker compose --profile jobs build dbt-job
+      # Reads and connects all models. Building them needs the platform, see the job `integration`.
+      - run: docker compose --profile jobs run --rm -T --no-deps --entrypoint dbt dbt-job parse
+
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - run: sed -E "s/^([A-Z_]+)=$/\1=$(openssl rand -hex 16)/" .env.example > .env
+      - run: pwsh scripts/integration.ps1
+
+  packages:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose --profile dev build dev
+        env: { COMPOSE_ENV_FILES: .env.example }
+      - run: bash scripts/dependencies/audit.sh

@@ -1,0 +1,13 @@
+.git
+.venv
+.env
+.env.*
+data
+backups
+images
+docs
+tests
+**/__pycache__
+dbt/target
+dbt/dbt_packages
+dbt/logs

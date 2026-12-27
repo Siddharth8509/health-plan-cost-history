@@ -1,0 +1,40 @@
+name: benefits_lakehouse
+version: "1.0.0"
+config-version: 2
+require-dbt-version: [">=1.12.0", "<2.0.0"]
+profile: benefits_lakehouse
+
+on-run-start: "{{ drop_leftovers_of_unit_tests() }}"
+
+vars:
+  # The affordability report starts here. It ends with next month, which is a forecast (macro last_month).
+  first_month: "2026-01-01"
+  # Where the employers are. Most people choose a plan in the evening, when it's already the next day in UTC.
+  business_time_zone: America/Chicago
+  # Names and email addresses are shortened in the reports. Set to false only for people who may see them.
+  mask_personal_data: true
+  # Two kinds of tests. A test on our own calculation fails at the first wrong row: then nothing is published. A test on what
+  # people type into the application, or on two systems that should agree, warns and names the rows: one typing mistake may
+  # not stop the reports of all companies. Only this many wrong rows are no typing mistakes any more, and then it fails too.
+  # Such a test needs a model that can live with the wrong row: it counts it once, or says that it doesn't know.
+  too_many_wrong_rows: 100
+
+models:
+  benefits_lakehouse:
+    staging:
+      +materialized: view
+    intermediate:
+      +materialized: view
+    marts:
+      +materialized: table
+      +on_table_exists: replace        # one atomic swap, so a reader never finds a missing table
+      +persist_docs: { relation: true, columns: true }
+
+seeds:
+  benefits_lakehouse:
+    +on_table_exists: replace
+
+snapshots:
+  benefits_lakehouse:
+    # Not in reports_build: everything there can be built again, this history can't.
+    +schema: reports_history

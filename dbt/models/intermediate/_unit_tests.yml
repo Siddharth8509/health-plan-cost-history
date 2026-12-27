@@ -1,0 +1,413 @@
+version: 2
+
+# The rules that are easy to get wrong, on a few rows that can be checked by eye.
+unit_tests:
+  - name: ut_enrollment_status
+    description: >
+      One enrollment for each status, seen on 1 December 2026. A cancelled plan never insured anybody, although the
+      application says ENDED about it, as about a plan that did run.
+    model: int_enrollment_records
+    overrides:
+      macros: { today: "date '2026-12-01'" }
+    given:
+      - input: ref('stg_onboarding_period')
+        rows:
+          - { onboarding_period_id: not_started, is_active: true, is_waived: false, onboarding_until: 2026-12-15, effective_from: 2027-01-01 }
+          - { onboarding_period_id: started, is_active: true, is_waived: false, last_user_login: "2026-11-20 10:00:00 UTC", onboarding_until: 2026-12-15, effective_from: 2027-01-01 }
+          - { onboarding_period_id: waived_for_later, is_active: false, is_waived: true, onboarding_until: 2026-12-15, effective_from: 2027-01-01 }
+          - { onboarding_period_id: waived, is_active: false, is_waived: true, onboarding_until: 2025-12-15, effective_from: 2026-01-01 }
+          - { onboarding_period_id: too_late, is_active: false, is_waived: false, onboarding_until: 2026-12-01, effective_from: 2027-01-01 }
+          - { onboarding_period_id: too_late_with_cart, is_active: false, is_waived: false, onboarding_until: 2026-11-15, effective_from: 2027-01-01 }
+          - { onboarding_period_id: not_open_yet, is_active: false, is_waived: false, onboarding_until: 2026-12-20, effective_from: 2027-01-01 }
+          - { onboarding_period_id: submitted, is_active: false, is_waived: false, onboarding_until: 2026-12-15, effective_from: 2027-01-01 }
+          - { onboarding_period_id: sent, is_active: false, is_waived: false, onboarding_until: 2026-12-15, effective_from: 2027-01-01 }
+          - { onboarding_period_id: running, is_active: false, is_waived: false, onboarding_until: 2025-12-15, effective_from: 2026-01-01, effective_until: 2026-12-31 }
+          - { onboarding_period_id: over, is_active: false, is_waived: false, onboarding_until: 2025-12-15, effective_from: 2026-01-01, effective_until: 2026-06-30 }
+          # The application should have changed these at night, but didn't
+          - { onboarding_period_id: last_day, is_active: true, is_waived: false, onboarding_until: 2026-12-01, effective_from: 2027-01-01 }
+          - { onboarding_period_id: not_closed, is_active: true, is_waived: false, last_user_login: "2026-11-20 10:00:00 UTC", onboarding_until: 2026-11-30, effective_from: 2027-01-01 }
+          - { onboarding_period_id: not_ended, is_active: false, is_waived: false, onboarding_until: 2025-12-15, effective_from: 2026-01-01, effective_until: 2026-11-30 }
+          - { onboarding_period_id: not_begun, is_active: false, is_waived: false, onboarding_until: 2026-11-15, effective_from: 2026-12-01, effective_until: 2026-12-31 }
+          - { onboarding_period_id: confirmed, is_active: false, is_waived: false, onboarding_until: 2026-12-15, effective_from: 2027-01-01, effective_until: 2027-12-31 }
+          # Never started: they left before the first day, with a plan, with only a cart, or with nothing at all
+          - { onboarding_period_id: cancelled, is_active: false, is_waived: false, onboarding_until: 2026-11-15, effective_from: 2027-01-01, effective_until: 2026-12-31 }
+          - { onboarding_period_id: left_with_cart, is_active: false, is_waived: false, onboarding_until: 2026-11-15, effective_from: 2027-01-01, effective_until: 2026-12-31 }
+          - { onboarding_period_id: left_undecided, is_active: false, is_waived: false, onboarding_until: 2026-12-20, effective_from: 2027-01-01, effective_until: 2026-12-31 }
+          - { onboarding_period_id: left_after_no, is_active: false, is_waived: true, onboarding_until: 2026-12-15, effective_from: 2027-01-01, effective_until: 2026-12-31 }
+          # Never confirmed by the insurer, and the year is over. The second one before the application noticed it
+          - { onboarding_period_id: never_confirmed, is_active: false, is_waived: false, onboarding_until: 2025-12-15, effective_from: 2026-01-01, effective_until: 2026-11-30 }
+          - { onboarding_period_id: still_waiting, is_active: false, is_waived: false, onboarding_until: 2025-12-15, effective_from: 2026-01-01, effective_until: 2026-11-30 }
+          # A state that a new version of the application may bring
+          - { onboarding_period_id: new_state, is_active: false, is_waived: false, onboarding_until: 2025-12-15, effective_from: 2026-01-01, effective_until: 2026-12-31 }
+          # Two medical plans, which the application shouldn't allow. A chosen one goes before a cart, a running one before an ended one
+          - { onboarding_period_id: two_plans, is_active: false, is_waived: false, onboarding_until: 2025-12-15, effective_from: 2026-01-01, effective_until: 2026-12-31 }
+          - { onboarding_period_id: ended_and_cart, is_active: false, is_waived: false, onboarding_until: 2025-12-15, effective_from: 2026-01-01, effective_until: 2026-06-30 }
+      - input: ref('stg_benefit')
+        rows:
+          - { onboarding_period_id: too_late_with_cart, benefit_type: MAJOR_MEDICAL, benefit_status: IN_CART }
+          - { onboarding_period_id: submitted, benefit_type: MAJOR_MEDICAL, benefit_status: READY_TO_APPLY }
+          - { onboarding_period_id: submitted, benefit_type: SUPPLEMENTAL_DENTAL, benefit_status: ACTIVE }   # must be ignored
+          - { onboarding_period_id: sent, benefit_type: MAJOR_MEDICAL, benefit_status: AWAITING_PAYMENT }
+          - { onboarding_period_id: running, benefit_type: MAJOR_MEDICAL, benefit_status: ACTIVE }
+          - { onboarding_period_id: over, benefit_type: MAJOR_MEDICAL, benefit_status: ENDED, enrollment_confirmed_at: "2025-12-01 10:00:00 UTC" }
+          - { onboarding_period_id: not_ended, benefit_type: MAJOR_MEDICAL, benefit_status: ACTIVE }
+          - { onboarding_period_id: not_begun, benefit_type: MAJOR_MEDICAL, benefit_status: ENROLLMENT_CONFIRMED }
+          - { onboarding_period_id: confirmed, benefit_type: MAJOR_MEDICAL, benefit_status: ENROLLMENT_CONFIRMED }
+          - { onboarding_period_id: cancelled, benefit_type: MAJOR_MEDICAL, benefit_status: ENDED, enrollment_confirmed_at: "2026-11-20 10:00:00 UTC" }
+          - { onboarding_period_id: left_with_cart, benefit_type: MAJOR_MEDICAL, benefit_status: IN_CART }
+          - { onboarding_period_id: never_confirmed, benefit_type: MAJOR_MEDICAL, benefit_status: ENDED }
+          - { onboarding_period_id: still_waiting, benefit_type: MAJOR_MEDICAL, benefit_status: AWAITING_PAYMENT }
+          - { onboarding_period_id: new_state, benefit_type: MAJOR_MEDICAL, benefit_status: ON_HOLD }
+          - { onboarding_period_id: two_plans, benefit_id: a, benefit_type: MAJOR_MEDICAL, benefit_status: IN_CART }
+          - { onboarding_period_id: two_plans, benefit_id: b, benefit_type: MAJOR_MEDICAL, benefit_status: ENDED, submitted_at: "2025-12-03 10:00:00 UTC", enrollment_confirmed_at: "2025-12-05 10:00:00 UTC" }
+          - { onboarding_period_id: two_plans, benefit_id: c, benefit_type: MAJOR_MEDICAL, benefit_status: ACTIVE, submitted_at: "2025-12-01 10:00:00 UTC" }
+          - { onboarding_period_id: two_plans, benefit_id: d, benefit_type: MAJOR_MEDICAL, benefit_status: ACTIVE, submitted_at: "2025-12-02 10:00:00 UTC" }
+          - { onboarding_period_id: ended_and_cart, benefit_id: e, benefit_type: MAJOR_MEDICAL, benefit_status: IN_CART }
+          - { onboarding_period_id: ended_and_cart, benefit_id: f, benefit_type: MAJOR_MEDICAL, benefit_status: ENDED, submitted_at: "2025-12-02 10:00:00 UTC", enrollment_confirmed_at: "2025-12-05 10:00:00 UTC" }
+    expect:
+      rows:
+        - { onboarding_period_id: not_started, enrollment_status: "Election Active: Has Not Started", is_submitted: false, is_covered_today: false, benefit_id: null }
+        - { onboarding_period_id: started, enrollment_status: "Election Active: Started", is_submitted: false, is_covered_today: false, benefit_id: null }
+        - { onboarding_period_id: waived_for_later, enrollment_status: Waived Election, is_submitted: false, is_covered_today: false, benefit_id: null }
+        - { onboarding_period_id: waived, enrollment_status: Coverage Waived, is_submitted: false, is_covered_today: false, benefit_id: null }
+        - { onboarding_period_id: too_late, enrollment_status: Deadline Passed, is_submitted: false, is_covered_today: false, benefit_id: null }
+        - { onboarding_period_id: too_late_with_cart, enrollment_status: Deadline Passed, is_submitted: false, is_covered_today: false, benefit_id: null }
+        - { onboarding_period_id: not_open_yet, enrollment_status: Pending Election Window, is_submitted: false, is_covered_today: false, benefit_id: null }
+        - { onboarding_period_id: submitted, enrollment_status: Election Submitted, is_submitted: true, is_covered_today: false, benefit_id: null }
+        - { onboarding_period_id: sent, enrollment_status: Enrollment in Progress, is_submitted: true, is_covered_today: false, benefit_id: null }
+        - { onboarding_period_id: running, enrollment_status: Coverage Active, is_submitted: true, is_covered_today: true, benefit_id: null }
+        - { onboarding_period_id: over, enrollment_status: Coverage Ended, is_submitted: true, is_covered_today: false, benefit_id: null }
+        - { onboarding_period_id: last_day, enrollment_status: "Election Active: Has Not Started", is_submitted: false, is_covered_today: false, benefit_id: null }
+        - { onboarding_period_id: not_closed, enrollment_status: Deadline Passed, is_submitted: false, is_covered_today: false, benefit_id: null }
+        - { onboarding_period_id: not_ended, enrollment_status: Coverage Ended, is_submitted: true, is_covered_today: false, benefit_id: null }
+        - { onboarding_period_id: not_begun, enrollment_status: Coverage Active, is_submitted: true, is_covered_today: true, benefit_id: null }
+        - { onboarding_period_id: confirmed, enrollment_status: Enrollment Confirmed, is_submitted: true, is_covered_today: false, benefit_id: null }
+        - { onboarding_period_id: cancelled, enrollment_status: Cancelled, is_submitted: true, is_covered_today: false, benefit_id: null }
+        - { onboarding_period_id: left_with_cart, enrollment_status: Cancelled, is_submitted: false, is_covered_today: false, benefit_id: null }
+        - { onboarding_period_id: left_undecided, enrollment_status: Cancelled, is_submitted: false, is_covered_today: false, benefit_id: null }
+        - { onboarding_period_id: left_after_no, enrollment_status: Waived Election, is_submitted: false, is_covered_today: false, benefit_id: null }
+        - { onboarding_period_id: never_confirmed, enrollment_status: Cancelled, is_submitted: true, is_covered_today: false, benefit_id: null }
+        - { onboarding_period_id: still_waiting, enrollment_status: Cancelled, is_submitted: true, is_covered_today: false, benefit_id: null }
+        - { onboarding_period_id: new_state, enrollment_status: Unknown, is_submitted: true, is_covered_today: false, benefit_id: null }
+        - { onboarding_period_id: two_plans, enrollment_status: Coverage Active, is_submitted: true, is_covered_today: true, benefit_id: d }
+        - { onboarding_period_id: ended_and_cart, enrollment_status: Coverage Ended, is_submitted: true, is_covered_today: false, benefit_id: f }
+
+  - name: ut_eligible_months
+    description: >
+      Seen on 15 January 2027, so the report ends with February. Somebody who left and came back has both periods, and a
+      month that is in both counts once. A month counts when they are eligible on the 1st. Somebody who left before the first
+      eligible day was never eligible: the application writes that as an end before the beginning. "deleted" was removed from
+      the application in December, and the company "closed" in November with everybody in it: the months before that stay.
+    model: int_employee_months
+    overrides:
+      macros: { today: "date '2027-01-15'" }
+      vars: { first_month: "2026-10-01" }
+    given:
+      - input: ref('stg_employee')
+        rows:
+          - { employee_id: came_back, employer_id: e, eligible_from: 2027-01-01, date_of_birth: 1990-05-05 }
+          - { employee_id: left_in_november, employer_id: e, eligible_from: 2026-01-01, eligible_until: 2026-11-30, date_of_birth: 1990-05-05 }
+          - { employee_id: from_the_2nd, employer_id: e, eligible_from: 2027-01-02, date_of_birth: 1990-05-05 }
+          - { employee_id: never_eligible, employer_id: e, eligible_from: 2026-12-01, eligible_until: 2026-10-31, date_of_birth: 1990-05-05 }
+          - { employee_id: deleted, employer_id: e, eligible_from: 2026-11-01, date_of_birth: 1990-05-05, deleted_at: "2026-12-10 18:00:00 UTC" }
+          - { employee_id: of_closed, employer_id: closed, eligible_from: 2026-01-01, date_of_birth: 1990-05-05, deleted_at: "2026-11-05 18:00:00 UTC" }
+          - { employee_id: still_there, employer_id: closed, eligible_from: 2026-01-01, date_of_birth: 1990-05-05 }
+      - input: ref('stg_eligibility_history')
+        rows:
+          - { employee_id: came_back, employer_id: e, eligible_from: 2026-01-01, eligible_until: 2026-10-31 }
+          - { employee_id: left_in_november, employer_id: e, eligible_from: 2026-01-01, eligible_until: 2026-10-31 }
+          - { employee_id: never_eligible, employer_id: e, eligible_from: 2026-11-15, eligible_until: 2026-10-14 }
+      - input: ref('stg_open_enrollment_period')
+        rows:
+          - { employer_id: e, effective_from: 2026-01-01, effective_until: 2026-12-31 }
+          - { employer_id: e, effective_from: 2027-01-01, effective_until: 2027-12-31 }
+          - { employer_id: closed, effective_from: 2026-01-01, effective_until: 2026-12-31, deleted_at: "2026-11-05 18:00:00 UTC" }
+      - input: ref('int_employers')
+        rows: [{ employer_id: e }, { employer_id: closed }]
+    expect:
+      rows:
+        - { employee_id: came_back, month: 2026-10-01, plan_year: 2026, is_forecast: false, age_at_plan_start: 36 }
+        - { employee_id: came_back, month: 2027-01-01, plan_year: 2027, is_forecast: false, age_at_plan_start: 36 }
+        - { employee_id: came_back, month: 2027-02-01, plan_year: 2027, is_forecast: true, age_at_plan_start: 36 }
+        - { employee_id: left_in_november, month: 2026-10-01, plan_year: 2026, is_forecast: false, age_at_plan_start: 36 }
+        - { employee_id: left_in_november, month: 2026-11-01, plan_year: 2026, is_forecast: false, age_at_plan_start: 36 }
+        - { employee_id: from_the_2nd, month: 2027-02-01, plan_year: 2027, is_forecast: true, age_at_plan_start: 36 }
+        - { employee_id: deleted, month: 2026-11-01, plan_year: 2026, is_forecast: false, age_at_plan_start: 36 }
+        - { employee_id: deleted, month: 2026-12-01, plan_year: 2026, is_forecast: false, age_at_plan_start: 36 }
+        - { employee_id: of_closed, month: 2026-10-01, plan_year: 2026, is_forecast: false, age_at_plan_start: 36 }
+        - { employee_id: of_closed, month: 2026-11-01, plan_year: 2026, is_forecast: false, age_at_plan_start: 36 }
+        - { employee_id: still_there, month: 2026-10-01, plan_year: 2026, is_forecast: false, age_at_plan_start: 36 }
+        - { employee_id: still_there, month: 2026-11-01, plan_year: 2026, is_forecast: false, age_at_plan_start: 36 }
+
+  - name: ut_income_the_law_looks_at
+    description: >
+      Full-time and by the hour: 130 hours, so $41,600 a year is $20 an hour and $2,600 a month. Part-time and salaried:
+      a twelfth. A raise in March doesn't count this year, but it does from January. A pay cut counts right away.
+      More hours aren't a raise: from part-time to full-time, the pay of the first full-time month counts, by the hour and
+      with a salary. After a promotion from full-time hourly pay to a salary, a twelfth of the lower pay counts. A pay of
+      zero was forgotten, so the first real one counts from the month in which it is there. A kind of work that we don't
+      know has no income.
+    model: int_employee_attributes_by_month
+    given:
+      - input: ref('int_employee_months')
+        rows:
+          - { employee_id: hourly, month: 2026-01-01, as_of: "2026-01-01 06:00:00 UTC" }
+          - { employee_id: part_time, month: 2026-01-01, as_of: "2026-01-01 06:00:00 UTC" }
+          - { employee_id: raise, month: 2026-01-01, as_of: "2026-01-01 06:00:00 UTC" }
+          - { employee_id: raise, month: 2026-04-01, as_of: "2026-04-01 05:00:00 UTC" }
+          - { employee_id: raise, month: 2027-01-01, as_of: "2027-01-01 06:00:00 UTC" }
+          - { employee_id: cut, month: 2026-01-01, as_of: "2026-01-01 06:00:00 UTC" }
+          - { employee_id: cut, month: 2026-04-01, as_of: "2026-04-01 05:00:00 UTC" }
+          - { employee_id: more_hours, month: 2026-01-01, as_of: "2026-01-01 06:00:00 UTC" }
+          - { employee_id: more_hours, month: 2026-04-01, as_of: "2026-04-01 05:00:00 UTC" }
+          - { employee_id: more_hours, month: 2026-09-01, as_of: "2026-09-01 05:00:00 UTC" }
+          - { employee_id: promoted, month: 2026-01-01, as_of: "2026-01-01 06:00:00 UTC" }
+          - { employee_id: promoted, month: 2026-04-01, as_of: "2026-04-01 05:00:00 UTC" }
+          - { employee_id: more_hours_and_a_salary, month: 2026-01-01, as_of: "2026-01-01 06:00:00 UTC" }
+          - { employee_id: more_hours_and_a_salary, month: 2026-06-01, as_of: "2026-06-01 05:00:00 UTC" }
+          - { employee_id: more_hours_and_a_salary, month: 2026-10-01, as_of: "2026-10-01 05:00:00 UTC" }
+          - { employee_id: forgotten, month: 2026-01-01, as_of: "2026-01-01 06:00:00 UTC" }
+          - { employee_id: forgotten, month: 2026-04-01, as_of: "2026-04-01 05:00:00 UTC" }
+          - { employee_id: contractor, month: 2026-01-01, as_of: "2026-01-01 06:00:00 UTC" }
+      - input: ref('stg_employee_history')
+        rows:
+          - { employee_id: hourly, salary: 41600, wage_type: HOURLY, employment_type: FULL_TIME, valid_from: "2025-01-01 00:00:00 UTC", valid_to: "9999-12-31 00:00:00 UTC", change_seq: "1" }
+          - { employee_id: part_time, salary: 24000, wage_type: HOURLY, employment_type: PART_TIME, valid_from: "2025-01-01 00:00:00 UTC", valid_to: "9999-12-31 00:00:00 UTC", change_seq: "1" }
+          - { employee_id: raise, salary: 60000, wage_type: SALARY, employment_type: FULL_TIME, valid_from: "2025-01-01 00:00:00 UTC", valid_to: "2026-03-10 00:00:00 UTC", change_seq: "1" }
+          - { employee_id: raise, salary: 72000, wage_type: SALARY, employment_type: FULL_TIME, valid_from: "2026-03-10 00:00:00 UTC", valid_to: "9999-12-31 00:00:00 UTC", change_seq: "2" }
+          - { employee_id: cut, salary: 60000, wage_type: SALARY, employment_type: FULL_TIME, valid_from: "2025-01-01 00:00:00 UTC", valid_to: "2026-03-10 00:00:00 UTC", change_seq: "1" }
+          - { employee_id: cut, salary: 48000, wage_type: SALARY, employment_type: FULL_TIME, valid_from: "2026-03-10 00:00:00 UTC", valid_to: "9999-12-31 00:00:00 UTC", change_seq: "2" }
+          - { employee_id: more_hours, salary: 20800, wage_type: HOURLY, employment_type: PART_TIME, valid_from: "2025-01-01 00:00:00 UTC", valid_to: "2026-03-10 00:00:00 UTC", change_seq: "1" }
+          - { employee_id: more_hours, salary: 41600, wage_type: HOURLY, employment_type: FULL_TIME, valid_from: "2026-03-10 00:00:00 UTC", valid_to: "2026-08-10 00:00:00 UTC", change_seq: "2" }
+          - { employee_id: more_hours, salary: 45760, wage_type: HOURLY, employment_type: FULL_TIME, valid_from: "2026-08-10 00:00:00 UTC", valid_to: "9999-12-31 00:00:00 UTC", change_seq: "3" }
+          - { employee_id: promoted, salary: 41600, wage_type: HOURLY, employment_type: FULL_TIME, valid_from: "2025-01-01 00:00:00 UTC", valid_to: "2026-03-10 00:00:00 UTC", change_seq: "1" }
+          - { employee_id: promoted, salary: 48000, wage_type: SALARY, employment_type: FULL_TIME, valid_from: "2026-03-10 00:00:00 UTC", valid_to: "9999-12-31 00:00:00 UTC", change_seq: "2" }
+          - { employee_id: more_hours_and_a_salary, salary: 28500, wage_type: HOURLY, employment_type: PART_TIME, valid_from: "2025-01-01 00:00:00 UTC", valid_to: "2026-05-10 00:00:00 UTC", change_seq: "1" }
+          - { employee_id: more_hours_and_a_salary, salary: 56900, wage_type: SALARY, employment_type: FULL_TIME, valid_from: "2026-05-10 00:00:00 UTC", valid_to: "2026-09-10 00:00:00 UTC", change_seq: "2" }
+          - { employee_id: more_hours_and_a_salary, salary: 60000, wage_type: SALARY, employment_type: FULL_TIME, valid_from: "2026-09-10 00:00:00 UTC", valid_to: "9999-12-31 00:00:00 UTC", change_seq: "3" }
+          - { employee_id: forgotten, salary: 0, wage_type: SALARY, employment_type: FULL_TIME, valid_from: "2025-01-01 00:00:00 UTC", valid_to: "2026-03-10 00:00:00 UTC", change_seq: "1" }
+          - { employee_id: forgotten, salary: 60000, wage_type: SALARY, employment_type: FULL_TIME, valid_from: "2026-03-10 00:00:00 UTC", valid_to: "9999-12-31 00:00:00 UTC", change_seq: "2" }
+          - { employee_id: contractor, salary: 60000, wage_type: SALARY, employment_type: CONTRACT, valid_from: "2025-01-01 00:00:00 UTC", valid_to: "9999-12-31 00:00:00 UTC", change_seq: "1" }
+    expect:
+      rows:
+        - { employee_id: hourly, month: 2026-01-01, monthly_income: 2600 }
+        - { employee_id: part_time, month: 2026-01-01, monthly_income: 2000 }
+        - { employee_id: raise, month: 2026-01-01, monthly_income: 5000 }
+        - { employee_id: raise, month: 2026-04-01, monthly_income: 5000 }
+        - { employee_id: raise, month: 2027-01-01, monthly_income: 6000 }
+        - { employee_id: cut, month: 2026-01-01, monthly_income: 5000 }
+        - { employee_id: cut, month: 2026-04-01, monthly_income: 4000 }
+        - { employee_id: more_hours, month: 2026-01-01, monthly_income: 1733.33 }
+        - { employee_id: more_hours, month: 2026-04-01, monthly_income: 2600 }
+        - { employee_id: more_hours, month: 2026-09-01, monthly_income: 2600 }
+        - { employee_id: promoted, month: 2026-01-01, monthly_income: 2600 }
+        - { employee_id: promoted, month: 2026-04-01, monthly_income: 3466.67 }
+        - { employee_id: more_hours_and_a_salary, month: 2026-01-01, monthly_income: 2375 }
+        - { employee_id: more_hours_and_a_salary, month: 2026-06-01, monthly_income: 4741.67 }
+        - { employee_id: more_hours_and_a_salary, month: 2026-10-01, monthly_income: 4741.67 }
+        - { employee_id: forgotten, month: 2026-01-01, monthly_income: null }
+        - { employee_id: forgotten, month: 2026-04-01, monthly_income: 5000 }
+        - { employee_id: contractor, month: 2026-01-01, monthly_income: null }
+
+  - name: ut_midnight_where_the_employers_are
+    description: >
+      Everything is looked up at midnight in Chicago, six hours after UTC in winter and five in summer. A month in
+      the future is looked up now, but a test can't name that moment, so this one only has months that are over.
+    model: int_employee_months
+    overrides:
+      macros: { today: "date '2026-02-15'", last_month: "date '2026-04-01'" }
+      vars: { first_month: "2026-02-01" }
+    given:
+      - input: ref('stg_employee')
+        rows: [{ employee_id: a, employer_id: e, eligible_from: 2026-01-01, date_of_birth: 1990-03-01 }]
+      - input: ref('stg_eligibility_history')
+        rows: []
+      - input: ref('stg_open_enrollment_period')
+        rows: [{ employer_id: e, effective_from: 2026-01-01, effective_until: 2026-12-31 }]
+      - input: ref('int_employers')
+        rows: [{ employer_id: e }]
+    expect:
+      rows:
+        # 36 on 1 March, but the age in the first month of the year counts until December
+        - { employee_id: a, month: 2026-02-01, as_of: "2026-02-01 00:00:00 -06:00", is_forecast: false, age_at_plan_start: 35 }
+        - { employee_id: a, month: 2026-03-01, as_of: "2026-03-01 00:00:00 -06:00", is_forecast: true, age_at_plan_start: 35 }
+        - { employee_id: a, month: 2026-04-01, as_of: "2026-04-01 00:00:00 -05:00", is_forecast: true, age_at_plan_start: 35 }
+
+  - name: ut_attributes_as_they_were
+    description: >
+      The history lookup at its edges: a move on the 2nd counts from next month, a move at midnight on the 1st counts
+      right away, and somebody who was entered late gets their first known address.
+    model: int_employee_attributes_by_month
+    given:
+      - input: ref('int_employee_months')
+        rows:
+          - { employee_id: mover, month: 2026-02-01, as_of: "2026-02-01 00:00:00 UTC" }
+          - { employee_id: mover, month: 2026-03-01, as_of: "2026-03-01 00:00:00 UTC" }
+          - { employee_id: mover, month: 2026-04-01, as_of: "2026-04-01 00:00:00 UTC" }
+          - { employee_id: late, month: 2026-02-01, as_of: "2026-02-01 00:00:00 UTC" }
+          - { employee_id: twice, month: 2026-03-01, as_of: "2026-03-01 00:00:00 UTC" }
+      - input: ref('stg_employee_history')
+        rows:
+          - { employee_id: mover, zip_code: "11111", valid_from: "2026-01-01 00:00:00 UTC", valid_to: "2026-02-02 09:00:00 UTC", change_seq: "1" }
+          - { employee_id: mover, zip_code: "22222", valid_from: "2026-02-02 09:00:00 UTC", valid_to: "2026-04-01 00:00:00 UTC", change_seq: "2" }
+          - { employee_id: mover, zip_code: "33333", valid_from: "2026-04-01 00:00:00 UTC", valid_to: "9999-12-31 00:00:00 UTC", change_seq: "3" }
+          - { employee_id: late, zip_code: "44444", valid_from: "2026-02-05 09:00:00 UTC", valid_to: "9999-12-31 00:00:00 UTC", change_seq: "1" }
+          # two changes in the same millisecond: only the last one ever counted
+          - { employee_id: twice, zip_code: "55555", valid_from: "2026-01-01 00:00:00 UTC", valid_to: "2026-02-10 09:00:00 UTC", change_seq: "1" }
+          - { employee_id: twice, zip_code: "66666", valid_from: "2026-02-10 09:00:00 UTC", valid_to: "2026-02-10 09:00:00 UTC", change_seq: "2" }
+          - { employee_id: twice, zip_code: "77777", valid_from: "2026-02-10 09:00:00 UTC", valid_to: "9999-12-31 00:00:00 UTC", change_seq: "3" }
+    expect:
+      rows:
+        - { employee_id: mover, month: 2026-02-01, zip_code: "11111", was_entered_late: false }
+        - { employee_id: mover, month: 2026-03-01, zip_code: "22222", was_entered_late: false }
+        - { employee_id: mover, month: 2026-04-01, zip_code: "33333", was_entered_late: false }
+        - { employee_id: late, month: 2026-02-01, zip_code: "44444", was_entered_late: true }
+        - { employee_id: twice, month: 2026-03-01, zip_code: "77777", was_entered_late: false }
+
+  - name: ut_lowest_cost_silver_plan
+    description: >
+      Cheaper plans that don't count: gold ones, plans that aren't on the exchange, and a plan after it was withdrawn.
+      A 70-year-old pays the price of 64. With equal prices the plan ID decides.
+    model: int_lowest_cost_silver_plan
+    given:
+      - input: ref('int_employee_months')
+        rows:
+          - { employee_id: a, month: 2026-05-01, plan_year: 2026, age_at_plan_start: 70 }
+          - { employee_id: a, month: 2026-07-01, plan_year: 2026, age_at_plan_start: 70 }
+      - input: ref('int_employee_attributes_by_month')
+        rows:
+          - { employee_id: a, month: 2026-05-01, zip_code: "75001", fips_code: "48113" }
+          - { employee_id: a, month: 2026-07-01, zip_code: "75001", fips_code: "48113" }
+      - input: ref('stg_plan_pricing_zip')
+        rows:
+          - { plan_id: gold, plan_year: 2026, zip_code: "75001", fips_code: "48113", age: 64, base_premium: 100 }
+          - { plan_id: private, plan_year: 2026, zip_code: "75001", fips_code: "48113", age: 64, base_premium: 150 }
+          - { plan_id: withdrawn, plan_year: 2026, zip_code: "75001", fips_code: "48113", age: 64, base_premium: 200 }
+          - { plan_id: silver_b, plan_year: 2026, zip_code: "75001", fips_code: "48113", age: 64, base_premium: 300 }
+          - { plan_id: silver_a, plan_year: 2026, zip_code: "75001", fips_code: "48113", age: 64, base_premium: 300 }
+          - { plan_id: silver_a, plan_year: 2026, zip_code: "75001", fips_code: "48113", age: 30, base_premium: 90 }
+          - { plan_id: silver_a, plan_year: 2026, zip_code: "75001", fips_code: "48085", age: 64, base_premium: 80 }
+      - input: ref('stg_medical_plans')
+        rows:
+          - { plan_id: gold, plan_year: 2026, metal_level: Gold, is_sold_on_exchange: true, available_from: 2025-10-15 }
+          - { plan_id: private, plan_year: 2026, metal_level: Silver, is_sold_on_exchange: false, available_from: 2025-10-15 }
+          - { plan_id: withdrawn, plan_year: 2026, metal_level: Silver, is_sold_on_exchange: true, available_from: 2025-10-15, available_to: 2026-06-01 }
+          - { plan_id: silver_a, plan_year: 2026, metal_level: Silver, is_sold_on_exchange: true, available_from: 2025-10-15 }
+          - { plan_id: silver_b, plan_year: 2026, metal_level: Silver, is_sold_on_exchange: true, available_from: 2025-10-15 }
+    expect:
+      rows:
+        - { employee_id: a, month: 2026-05-01, plan_id: withdrawn, premium: 200, silver_plans_available: 3 }
+        - { employee_id: a, month: 2026-07-01, plan_id: silver_a, premium: 300, silver_plans_available: 2 }
+
+  - name: ut_allowance_of_the_month
+    description: >
+      A raise counts from the next 1st, the class is compared without looking at capitals, family amounts are ignored. On 20 April
+      the amounts of the class "Shop" were replaced: a deleted row and a new one. April keeps the old amount, although the new
+      row starts with a higher age. For the class "Night" two bands overlap: the one that starts highest counts, and it is marked.
+    model: int_employee_month_allowance
+    given:
+      - input: ref('int_employee_months')
+        rows:
+          - { employee_id: a, employer_id: e, month: 2026-04-01, plan_year: 2026, age_at_plan_start: 42, as_of: "2026-04-01 00:00:00 UTC" }
+          - { employee_id: a, employer_id: e, month: 2026-05-01, plan_year: 2026, age_at_plan_start: 42, as_of: "2026-05-01 00:00:00 UTC" }
+          - { employee_id: other_class, employer_id: e, month: 2026-05-01, plan_year: 2026, age_at_plan_start: 42, as_of: "2026-05-01 00:00:00 UTC" }
+          - { employee_id: shop, employer_id: e, month: 2026-04-01, plan_year: 2026, age_at_plan_start: 42, as_of: "2026-04-01 00:00:00 UTC" }
+          - { employee_id: shop, employer_id: e, month: 2026-05-01, plan_year: 2026, age_at_plan_start: 42, as_of: "2026-05-01 00:00:00 UTC" }
+          - { employee_id: night, employer_id: e, month: 2026-05-01, plan_year: 2026, age_at_plan_start: 42, as_of: "2026-05-01 00:00:00 UTC" }
+      - input: ref('int_employee_attributes_by_month')
+        rows:
+          - { employee_id: a, month: 2026-04-01, employee_class: "Full-Time " }
+          - { employee_id: a, month: 2026-05-01, employee_class: "full-time" }
+          - { employee_id: other_class, month: 2026-05-01, employee_class: Seasonal }
+          - { employee_id: shop, month: 2026-04-01, employee_class: Shop }
+          - { employee_id: shop, month: 2026-05-01, employee_class: Shop }
+          - { employee_id: night, month: 2026-05-01, employee_class: Night }
+      - input: ref('stg_allowance_model')
+        rows:
+          - { allowance_model_id: m26, employer_id: e, plan_year: 2026 }
+          - { allowance_model_id: m27, employer_id: e, plan_year: 2027 }
+      - input: ref('stg_allowance_model_item_history')
+        rows:
+          - { allowance_model_item_id: i1, allowance_model_id: m26, employee_class: Full-Time, family_unit: EMPLOYEE_ONLY, age_from: 40, age_to: 49, monthly_allowance: 400, valid_from: "2026-01-01 00:00:00 UTC", valid_to: "2026-04-10 12:00:00 UTC", change_seq: "1" }
+          - { allowance_model_item_id: i1, allowance_model_id: m26, employee_class: Full-Time, family_unit: EMPLOYEE_ONLY, age_from: 40, age_to: 49, monthly_allowance: 450, valid_from: "2026-04-10 12:00:00 UTC", valid_to: "9999-12-31 00:00:00 UTC", change_seq: "2" }
+          - { allowance_model_item_id: i2, allowance_model_id: m26, employee_class: Full-Time, family_unit: EMPLOYEE_ONLY, age_from: 30, age_to: 39, monthly_allowance: 300, valid_from: "2026-01-01 00:00:00 UTC", valid_to: "9999-12-31 00:00:00 UTC", change_seq: "1" }
+          - { allowance_model_item_id: i3, allowance_model_id: m26, employee_class: Full-Time, family_unit: FAMILY, age_from: 0, age_to: 120, monthly_allowance: 999, valid_from: "2026-01-01 00:00:00 UTC", valid_to: "9999-12-31 00:00:00 UTC", change_seq: "1" }
+          - { allowance_model_item_id: i4, allowance_model_id: m27, employee_class: Full-Time, family_unit: EMPLOYEE_ONLY, age_from: 0, age_to: 120, monthly_allowance: 888, valid_from: "2026-01-01 00:00:00 UTC", valid_to: "9999-12-31 00:00:00 UTC", change_seq: "1" }
+          - { allowance_model_item_id: i5, allowance_model_id: m26, employee_class: Shop, family_unit: EMPLOYEE_ONLY, age_from: 0, age_to: 120, monthly_allowance: 200, valid_from: "2026-01-01 00:00:00 UTC", valid_to: "2026-04-20 12:00:00 UTC", change_seq: "1" }
+          - { allowance_model_item_id: i6, allowance_model_id: m26, employee_class: Shop, family_unit: EMPLOYEE_ONLY, age_from: 18, age_to: 120, monthly_allowance: 250, valid_from: "2026-04-20 12:00:00 UTC", valid_to: "9999-12-31 00:00:00 UTC", change_seq: "1" }
+          - { allowance_model_item_id: i7, allowance_model_id: m26, employee_class: Night, family_unit: EMPLOYEE_ONLY, age_from: 0, age_to: 42, monthly_allowance: 100, valid_from: "2026-01-01 00:00:00 UTC", valid_to: "9999-12-31 00:00:00 UTC", change_seq: "1" }
+          - { allowance_model_item_id: i8, allowance_model_id: m26, employee_class: Night, family_unit: EMPLOYEE_ONLY, age_from: 42, age_to: 120, monthly_allowance: 120, valid_from: "2026-01-02 00:00:00 UTC", valid_to: "9999-12-31 00:00:00 UTC", change_seq: "1" }
+    expect:
+      rows:
+        - { employee_id: a, month: 2026-04-01, allowance_model_item_id: i1, monthly_allowance: 400, has_conflicting_bands: false }
+        - { employee_id: a, month: 2026-05-01, allowance_model_item_id: i1, monthly_allowance: 450, has_conflicting_bands: false }
+        - { employee_id: shop, month: 2026-04-01, allowance_model_item_id: i5, monthly_allowance: 200, has_conflicting_bands: false }
+        - { employee_id: shop, month: 2026-05-01, allowance_model_item_id: i6, monthly_allowance: 250, has_conflicting_bands: false }
+        - { employee_id: night, month: 2026-05-01, allowance_model_item_id: i8, monthly_allowance: 120, has_conflicting_bands: true }
+
+  - name: ut_what_was_deleted_is_remembered
+    description: >
+      The last thing we know about everybody. "gone" was deleted twelve days after our history began. But the
+      application has known it since 2023, so it stays, with the moment of the deletion. "twice" was entered by mistake and
+      deleted the next day, so it never counted. "back" was deleted and restored.
+    model: stg_eligibility_history
+    given:
+      - input: source('silver', 'eligibility_history')
+        rows:
+          - { id: here, eligible_from: "2026-01-01", created_at: "2026-01-01 00:00:00 UTC", _valid_from: "2026-01-01 00:00:00 UTC", _valid_to: "2026-02-01 00:00:00 UTC", _is_deleted: false, _change_seq: "1" }
+          - { id: here, eligible_from: "2026-02-01T00:00:00Z", created_at: "2026-01-01 00:00:00 UTC", _valid_from: "2026-02-01 00:00:00 UTC", _valid_to: "9999-12-31 00:00:00 UTC", _is_deleted: false, _change_seq: "2" }
+          - { id: gone, eligible_from: "31/12/2026", created_at: "2023-04-01 00:00:00 UTC", _valid_from: "2026-05-20 00:00:00 UTC", _valid_to: "2026-06-01 12:00:00 UTC", _is_deleted: true, _change_seq: "3" }
+          - { id: twice, eligible_from: "2026-01-01", created_at: "2026-05-30 09:00:00 UTC", _valid_from: "2026-05-30 09:00:00 UTC", _valid_to: "2026-05-31 09:00:00 UTC", _is_deleted: false, _change_seq: "4" }
+          - { id: twice, eligible_from: "2026-01-01", created_at: "2026-05-30 09:00:00 UTC", _valid_from: "2026-05-31 09:00:00 UTC", _valid_to: "2026-06-01 09:00:00 UTC", _is_deleted: true, _change_seq: "5" }
+          - { id: back, eligible_from: "2026-01-01", created_at: "2026-01-01 00:00:00 UTC", _valid_from: "2026-01-01 00:00:00 UTC", _valid_to: "2026-06-01 09:00:00 UTC", _is_deleted: true, _change_seq: "6" }
+          - { id: back, eligible_from: "2026-01-01", created_at: "2026-01-01 00:00:00 UTC", _valid_from: "2026-06-02 09:00:00 UTC", _valid_to: "9999-12-31 00:00:00 UTC", _is_deleted: false, _change_seq: "7" }
+    expect:
+      rows:
+        - { eligibility_period_id: here, eligible_from: 2026-02-01, deleted_at: null }
+        # The date can't be read, and that stops nobody
+        - { eligibility_period_id: gone, eligible_from: null, deleted_at: "2026-06-01 12:00:00 UTC" }
+        - { eligibility_period_id: back, eligible_from: 2026-01-01, deleted_at: null }
+
+  - name: ut_only_what_people_saw_can_be_forgotten
+    description: >
+      The first delivery came at 8:00 and the catalogue took it over at 9:00. Of "remembered" the snapshot has it, of "forgotten"
+      it doesn't. The second one, at 10:00, was refused by the check and replaced at 12:00: nobody saw it. The third came into
+      the catalogue at 13:00. "waiting" was loaded last, and the catalogue hasn't followed yet. "just_now" came into it while dbt
+      was running. "children" is no plan for our catalogue. One version of
+      "forgotten" had no deductible: our own job refused it. "very_old" is older than the run log.
+    model: int_forgotten_plan_versions
+    given:
+      - input: ref('stg_delivered_plan_version')
+        rows:
+          - { plan_id: remembered, plan_year: 2026, version_from: "2025-10-15 06:00:00 UTC", is_complete: true, loaded_at: "2026-01-01 08:00:00 UTC", replaced_at: "2026-01-01 10:00:00 UTC" }
+          - { plan_id: remembered, plan_year: 2026, version_from: "2025-11-01 06:00:00 UTC", is_complete: true, loaded_at: "2026-01-01 10:00:00 UTC", replaced_at: "2026-01-01 12:00:00 UTC" }
+          - { plan_id: remembered, plan_year: 2026, version_from: "2025-12-01 06:00:00 UTC", is_complete: true, loaded_at: "2026-01-01 12:00:00 UTC", replaced_at: null }
+          - { plan_id: forgotten, plan_year: 2026, version_from: "2025-10-15 06:00:00 UTC", is_complete: true, loaded_at: "2026-01-01 08:00:00 UTC", replaced_at: "2026-01-01 10:00:00 UTC" }
+          - { plan_id: forgotten, plan_year: 2026, version_from: "2025-10-15 06:00:00 UTC", is_complete: true, loaded_at: "2026-01-01 10:00:00 UTC", replaced_at: "2026-01-01 12:00:00 UTC" }
+          - { plan_id: forgotten, plan_year: 2026, version_from: "2025-12-01 06:00:00 UTC", is_complete: true, loaded_at: "2026-01-01 12:00:00 UTC", replaced_at: null }
+          - { plan_id: waiting, plan_year: 2027, version_from: "2026-06-01 06:00:00 UTC", is_complete: true, loaded_at: "2026-01-01 14:00:00 UTC", replaced_at: null }
+          - { plan_id: just_now, plan_year: 2026, version_from: "2026-06-01 06:00:00 UTC", is_complete: true, loaded_at: "2026-01-02 00:00:00 UTC", replaced_at: null }
+          - { plan_id: children, plan_year: 2026, version_from: "2025-10-15 06:00:00 UTC", is_complete: true, loaded_at: "2026-01-01 08:00:00 UTC", replaced_at: null }
+          - { plan_id: forgotten, plan_year: 2026, version_from: "2025-09-01 06:00:00 UTC", is_complete: false, loaded_at: "2026-01-01 08:00:00 UTC", replaced_at: "2026-01-01 10:00:00 UTC" }
+          - { plan_id: very_old, plan_year: 2025, version_from: "2024-10-15 06:00:00 UTC", is_complete: true, loaded_at: "2024-10-15 08:00:00 UTC", replaced_at: "2024-10-15 08:30:00 UTC" }
+      - input: ref('stg_catalogue_update')
+        rows:
+          - { run_id: 1, updated_at: "2026-01-01 09:00:00 UTC", log_begins_at: "2026-01-01 07:00:00 UTC" }
+          - { run_id: 2, updated_at: "2026-01-01 13:00:00 UTC", log_begins_at: "2026-01-01 07:00:00 UTC" }
+          - { run_id: 3, updated_at: "9999-01-01 00:00:00 UTC", log_begins_at: "2026-01-01 07:00:00 UTC" }
+      - input: ref('stg_medical_plans')
+        rows:
+          - { plan_id: remembered, plan_year: 2026 }
+          - { plan_id: forgotten, plan_year: 2026 }
+          - { plan_id: waiting, plan_year: 2027 }
+          - { plan_id: just_now, plan_year: 2026 }
+          - { plan_id: very_old, plan_year: 2025 }
+      - input: ref('snp_medical_plans')
+        rows:
+          - { plan_id: remembered, plan_year: 2026, dbt_valid_from: "2025-10-15 06:00:00 UTC" }
+          - { plan_id: remembered, plan_year: 2026, dbt_valid_from: "2025-12-01 06:00:00 UTC" }
+          - { plan_id: forgotten, plan_year: 2026, dbt_valid_from: "2025-12-01 06:00:00 UTC" }
+    expect:
+      rows:
+        - { plan_id: forgotten, plan_year: 2026, version_from: "2025-10-15 06:00:00 UTC" }
+        - { plan_id: very_old, plan_year: 2025, version_from: "2024-10-15 06:00:00 UTC" }

@@ -1,0 +1,74 @@
+version: 2
+
+# Freshness asks: when did we last LOOK for news? A vendor file that hasn't changed for months isn't stale.
+# The run log knows that, dates on the rows don't.
+# Old HR data stops the reports (error_after): they would say who is insured "today", and be wrong. The reports of the last
+# good build stay.
+sources:
+  - name: gold
+    database: lakehouse
+    schema: gold
+    description: Current rows of the HR application, and the plan catalogue. Written by Spark. What isn't here comes from silver.
+    config:
+      loaded_at_query: >
+        select max(finished_at) from platform.ops.job_run
+        where pipeline = 'hr_history' and layer = 'gold' and status in ('success', 'skipped')
+      freshness:
+        warn_after: { count: 2, period: hour }
+        error_after: { count: 6, period: hour }
+    tables:
+      - name: onboarding_period
+      - name: benefit
+      - name: benefit_to_insured
+      - name: insured
+      - name: medical_plans
+        config: &plan_feed
+          loaded_at_query: >
+            select max(finished_at) from platform.ops.job_run
+            where pipeline = 'plan_feed' and layer = 'gold' and status in ('success', 'skipped')
+          # Never an error. The insurers deliver a few times a year, and while a delivery is refused the last good one
+          # still holds. Late plans have an alert of their own; they are no reason to hold back who is insured today.
+          freshness: &never_stops
+            warn_after: { count: 26, period: hour }
+            error_after: null  # without this line the 6 hours from above would count here too
+      - name: plan_pricing_zip
+        config: *plan_feed
+      - name: plan_recommendations
+        config:
+          loaded_at_query: >
+            select max(finished_at) from platform.ops.job_run
+            where pipeline = 'recommendations' and layer = 'gold' and status in ('success', 'skipped')
+          freshness: *never_stops
+
+  - name: bronze
+    database: lakehouse
+    schema: bronze
+    description: The vendor's deliveries, unchanged. Only a test reads them, to see that no correction was forgotten.
+    tables:
+      - name: cdc_plans
+
+  - name: run_log
+    database: platform
+    schema: ops
+    description: What every job did, in Postgres. Only a test reads it, to know which deliveries passed their check.
+    tables:
+      - name: job_run
+
+  - name: silver
+    database: lakehouse
+    schema: silver
+    description: Every version of every HR row (SCD2). Written by Spark from the captured changes. Deleted rows are still here.
+    config:
+      loaded_at_query: >
+        select max(finished_at) from platform.ops.job_run
+        where pipeline = 'hr_history' and layer = 'silver' and status in ('success', 'skipped')
+      freshness:
+        warn_after: { count: 2, period: hour }
+        error_after: { count: 6, period: hour }
+    tables:
+      - name: employer
+      - name: employee
+      - name: eligibility_history
+      - name: open_enrollment_period
+      - name: allowance_model
+      - name: allowance_model_item

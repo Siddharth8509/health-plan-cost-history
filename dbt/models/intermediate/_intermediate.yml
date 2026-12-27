@@ -1,0 +1,75 @@
+version: 2
+
+models:
+  - name: int_employers
+    description: Employers that belong in a report, with industry and sector. Deleted ones too, because their past stays.
+    columns:
+      - name: employer_id
+        data_tests: [unique, not_null]
+      - name: industry
+        data_tests:
+          - dbt_utils.expression_is_true:
+              name: every_employer_has_a_known_industry
+              arguments: { expression: "<> 'Unknown'" }
+              config: { severity: warn }
+
+  - name: int_enrollment_records
+    description: Every enrollment with its medical plan and its status in words.
+    columns:
+      - name: onboarding_period_id
+        data_tests: [unique, not_null]
+      - name: enrollment_status
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["Election Active: Has Not Started", "Election Active: Started", Waived Election, Coverage Waived,
+                         Deadline Passed, Pending Election Window, Election Submitted, Enrollment in Progress,
+                         Enrollment Confirmed, Coverage Active, Coverage Ended, Cancelled, Unknown]
+
+  - name: int_enrollment_household
+    description: Household size and who the plan covers, per enrollment.
+    columns:
+      - name: onboarding_period_id
+        data_tests: [unique, not_null]
+      - name: household_size
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: { min_value: 1, max_value: 15 }
+              config: { warn_if: ">0", error_if: ">{{ var('too_many_wrong_rows') }}" }  # typed in
+
+  - name: int_employee_months
+    description: Every month in which an employee could get an allowance.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments: { combination_of_columns: [employee_id, month] }
+
+  - name: int_employee_attributes_by_month
+    description: Address, class and pay on the 1st of each month, looked up in the history.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments: { combination_of_columns: [employee_id, month] }
+      - same_number_of_rows_as: { arguments: { other: ref('int_employee_months') } }
+
+  - name: int_lowest_cost_silver_plan
+    description: The cheapest silver plan on the exchange, per employee and month.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments: { combination_of_columns: [employee_id, month] }
+
+  - name: int_employee_month_allowance
+    description: The allowance for the employee alone, per employee and month.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments: { combination_of_columns: [employee_id, month] }
+    columns:
+      - name: has_conflicting_bands
+        description: True when two bands with different amounts fit. That is a mistake in the employer's setup.
+        data_tests:
+          - accepted_values: { arguments: { values: [false], quote: false }, config: { severity: warn } }
+
+  - name: int_forgotten_plan_versions
+    description: Versions of plans that people could see, but that the snapshot doesn't know. Should be empty.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments: { combination_of_columns: [plan_id, plan_year, version_from] }

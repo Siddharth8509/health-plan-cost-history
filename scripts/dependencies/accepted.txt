@@ -1,0 +1,5 @@
+# Known vulnerabilities that don't matter here, and why. audit.sh fails on every other one, and on these after their day.
+# Only the owner accepts one. First ask: do we use the vulnerable part, and can somebody reach it?
+#
+# number          look again on   why
+# PYSEC-2026-0000 2027-01-31      an example: only reads files that we have written ourselves

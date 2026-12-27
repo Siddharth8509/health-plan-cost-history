@@ -1,0 +1,1226 @@
+{
+ "uid": "overview",
+ "title": "Overview",
+ "description": "Is everything all right?",
+ "tags": [
+  "lakehouse"
+ ],
+ "timezone": "browser",
+ "schemaVersion": 41,
+ "editable": false,
+ "graphTooltip": 0,
+ "refresh": "1m",
+ "time": {
+  "from": "now-24h",
+  "to": "now"
+ },
+ "links": [
+  {
+   "type": "dashboards",
+   "title": "Pages",
+   "tags": [
+    "lakehouse"
+   ],
+   "asDropdown": false
+  }
+ ],
+ "timepicker": {
+  "hidden": true,
+  "quick_ranges": [
+   {
+    "display": "Last hour",
+    "from": "now-1h",
+    "to": "now"
+   },
+   {
+    "display": "Last 6 hours",
+    "from": "now-6h",
+    "to": "now"
+   },
+   {
+    "display": "Last 24 hours",
+    "from": "now-24h",
+    "to": "now"
+   },
+   {
+    "display": "Last 2 days",
+    "from": "now-2d",
+    "to": "now"
+   },
+   {
+    "display": "Last 7 days",
+    "from": "now-7d",
+    "to": "now"
+   },
+   {
+    "display": "Last 30 days",
+    "from": "now-30d",
+    "to": "now"
+   },
+   {
+    "display": "Last 90 days",
+    "from": "now-90d",
+    "to": "now"
+   }
+  ],
+  "refresh_intervals": [
+   "1m",
+   "5m",
+   "15m",
+   "1h"
+  ]
+ },
+ "templating": {
+  "list": [
+   {
+    "type": "query",
+    "name": "newest",
+    "label": "",
+    "datasource": {
+     "type": "grafana-postgresql-datasource",
+     "uid": "platform-db"
+    },
+    "query": "SELECT coalesce(max(plan_year)::text, 'the new year') FROM ops.business_figure WHERE topic = 'enrollment'",
+    "definition": "SELECT coalesce(max(plan_year)::text, 'the new year') FROM ops.business_figure WHERE topic = 'enrollment'",
+    "refresh": 1,
+    "sort": 0,
+    "multi": false,
+    "includeAll": false,
+    "allowCustomValue": false,
+    "options": [],
+    "current": {},
+    "hide": 2
+   }
+  ]
+ },
+ "annotations": {
+  "list": []
+ },
+ "panels": [
+  {
+   "type": "marcusolsson-dynamictext-panel",
+   "title": "",
+   "description": "What the page Overview says, in one sentence.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "platform-db"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "platform-db"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "WITH s AS ( SELECT s.dag, l.label AS name, l.explanation, l.sort_order, CASE WHEN NOT EXISTS (SELECT 1 FROM ops.platform_state WHERE name = 'history_loaded') THEN CASE WHEN (SELECT status FROM (SELECT CASE WHEN count(*) = 0 THEN 'none' ELSE coalesce(max(status) FILTER (WHERE layer = 'dag'), 'running') END AS status, min(started_at) AS started FROM ops.job_run WHERE airflow_run_id = (SELECT airflow_run_id FROM ops.job_run WHERE airflow_run_id LIKE 'dag_load_history/%' ORDER BY id DESC LIMIT 1)) f) = 'running' THEN 'Loading' ELSE 'Not yet' END WHEN run.status = 'failed' THEN 'Failed' WHEN s.dag = 'hr_history' AND (SELECT coalesce(max(heartbeat_at) < now() - interval '5 minutes', false) FROM ops.capture_status) THEN 'Cut off' WHEN busy.id IS NOT NULL THEN 'Updating now' WHEN done.at IS NULL THEN 'Not yet' WHEN now() - done.at > s.allowed THEN 'Late' ELSE 'Up to date' END AS state, done.at, coalesce(now() - done.at > s.allowed, false) AS late FROM (VALUES ('hr_history', 'hr_history', 'gold', NULL, interval '2 hours'), ('plan_feed', 'plan_feed', 'gold', NULL, interval '26 hours'), ('recommendations', 'recommendations', 'serving', NULL, interval '26 hours'), ('dbt_reports', 'reports', 'dbt', 'reports', interval '26 hours'), ('data_quality', 'quality', 'check', NULL, interval '26 hours')) AS s (dag, pipeline, step, only_table, allowed) JOIN ops.label l ON l.kind = 'pipeline' AND l.name = s.dag LEFT JOIN LATERAL (SELECT max(finished_at) AS at FROM ops.job_run WHERE pipeline = s.pipeline AND layer = s.step AND status IN ('success', 'skipped') AND table_name = coalesce(s.only_table, table_name)) done ON true LEFT JOIN LATERAL (SELECT status FROM ops.job_run WHERE pipeline = s.dag AND layer = 'dag' ORDER BY id DESC LIMIT 1) run ON true LEFT JOIN LATERAL (SELECT id FROM ops.job_run WHERE pipeline = s.pipeline AND status = 'running' AND started_at > now() - interval '1 hour' LIMIT 1) busy ON true), c AS (SELECT count(*) FILTER (WHERE NOT passed) AS wrong, sum(checked_count) FILTER (WHERE check_name = 'source_vs_gold') AS compared FROM (SELECT DISTINCT ON (check_name, table_name) * FROM ops.data_check ORDER BY check_name, table_name, id DESC) x), r AS (SELECT count(*) AS wrong FROM ops.dbt_result WHERE status IN ('fail', 'error', 'runtime error') AND invocation_id = (SELECT invocation_id FROM ops.dbt_result WHERE resource_type IN ('test', 'model') GROUP BY invocation_id HAVING count(*) > 50 ORDER BY max(run_at) DESC LIMIT 1)) SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM ops.platform_state WHERE name = 'history_loaded') THEN CASE load.status WHEN 'running' THEN 'The first load is running. It started <b>' || CASE WHEN load.started IS NULL THEN 'never' WHEN EXTRACT(EPOCH FROM now() - load.started) < 90 THEN 'just now' WHEN EXTRACT(EPOCH FROM now() - load.started) < 5400 THEN round(EXTRACT(EPOCH FROM now() - load.started) / 60) || ' minutes ago' WHEN EXTRACT(EPOCH FROM now() - load.started) < 172800 THEN round(EXTRACT(EPOCH FROM now() - load.started) / 3600) || ' hours ago' ELSE round(EXTRACT(EPOCH FROM now() - load.started) / 86400) || ' days ago' END || '</b> and usually takes less than an hour. Until it is done the figures are about the past, or missing.' WHEN 'failed' THEN 'The first load stopped with an error. The page Updates says why, under \"What went wrong\".' ELSE 'Nothing has been loaded yet. Start the first load with <b>run.cmd load-history</b>. It usually takes less than an hour.' END WHEN (SELECT count(*) FROM s WHERE late OR state IN ('Failed', 'Cut off')) + c.wrong + r.wrong > 0 THEN 'Something needs your attention. The lists below say what.' WHEN (SELECT count(*) FROM s WHERE state = 'Not yet') > 0 THEN 'Nothing is wrong. Still to come for the first time: <b>' || (SELECT string_agg(name, '</b> and <b>' ORDER BY sort_order) FROM s WHERE state = 'Not yet') || '</b>.' ELSE 'All data is up to date. The HR data was refreshed <b>' || (SELECT CASE WHEN at IS NULL THEN 'never' WHEN EXTRACT(EPOCH FROM now() - at) < 90 THEN 'just now' WHEN EXTRACT(EPOCH FROM now() - at) < 5400 THEN round(EXTRACT(EPOCH FROM now() - at) / 60) || ' minutes ago' WHEN EXTRACT(EPOCH FROM now() - at) < 172800 THEN round(EXTRACT(EPOCH FROM now() - at) / 3600) || ' hours ago' ELSE round(EXTRACT(EPOCH FROM now() - at) / 86400) || ' days ago' END FROM s WHERE sort_order = 1) || '</b>' || coalesce(', and all <b>' || to_char(c.compared, 'FM999,999,999,990') || '</b> of its records equal the HR system.', '.') END AS lead FROM c, r, (SELECT CASE WHEN count(*) = 0 THEN 'none' ELSE coalesce(max(status) FILTER (WHERE layer = 'dag'), 'running') END AS status, min(started_at) AS started FROM ops.job_run WHERE airflow_run_id = (SELECT airflow_run_id FROM ops.job_run WHERE airflow_run_id LIKE 'dag_load_history/%' ORDER BY id DESC LIMIT 1)) load"
+    }
+   ],
+   "gridPos": {
+    "x": 0,
+    "y": 0,
+    "w": 24,
+    "h": 3
+   },
+   "fieldConfig": {
+    "defaults": {},
+    "overrides": []
+   },
+   "options": {
+    "renderMode": "allRows",
+    "content": "{{#each data}}<div class=\"lh-head\"><h1 class=\"lh-title\">Overview</h1> {{#if only}}<span class=\"lh-only\">Only <b>{{only}}</b><a href=\"{{everybody}}\">Show all companies</a></span>{{/if}}</div> <p class=\"lh-lead\">{{{lead}}}</p>{{/each}}",
+    "defaultContent": "<p class=\"lh-empty\">No data yet</p>",
+    "editor": {
+     "language": "html",
+     "format": "auto"
+    },
+    "editors": [],
+    "wrap": true,
+    "helpers": "",
+    "afterRender": "",
+    "styles": "",
+    "status": "",
+    "externalStyles": [],
+    "contentPartials": []
+   },
+   "transparent": true,
+   "id": 1
+  },
+  {
+   "type": "marcusolsson-dynamictext-panel",
+   "title": "People with health insurance",
+   "description": "Employees and family members who are covered today.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "platform-db"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "platform-db"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "WITH f AS (SELECT (SELECT coalesce(sum(value), 0)::numeric FROM ops.business_figure WHERE topic = 'covered_today' AND item = 'People' AND true) AS people, (SELECT coalesce(sum(value), 0)::numeric FROM ops.business_figure WHERE topic = 'covered_today' AND item = 'Employees' AND true) AS employees, (SELECT count(DISTINCT company) FROM ops.business_figure WHERE topic = 'covered_today' AND value > 0) AS places) SELECT to_char(people, 'FM999,999,999,990') AS value, to_char(employees, 'FM999,999,999,990') || CASE WHEN employees = 1 THEN ' employee' ELSE ' employees' END || ' and their families, at ' || to_char(places, 'FM999,999,999,990') || CASE WHEN places = 1 THEN ' company' ELSE ' companies' END || '.' AS note FROM f WHERE NOT NOT EXISTS (SELECT 1 FROM ops.business_figure)"
+    }
+   ],
+   "gridPos": {
+    "x": 0,
+    "y": 3,
+    "w": 6,
+    "h": 5
+   },
+   "fieldConfig": {
+    "defaults": {},
+    "overrides": []
+   },
+   "options": {
+    "renderMode": "allRows",
+    "content": "{{#each data}}{{#if quiet}}<div class=\"lh-kpi {{tone}}\"><div class=\"lh-value\">{{value}}</div> {{#if share}}<div class=\"lh-meter\"><i style=\"width:{{share}}%\"></i></div>{{/if}} <div class=\"lh-note\">{{note}}</div></div>{{else}}<div><a class=\"lh-kpi {{tone}}\" href=\"/d/enrollment?kiosk&theme=light\"><div class=\"lh-value\">{{value}}</div> {{#if share}}<div class=\"lh-meter\"><i style=\"width:{{share}}%\"></i></div>{{/if}} <div class=\"lh-note\">{{note}}</div></a></div>{{/if}}{{/each}}",
+    "defaultContent": "<p class=\"lh-empty small\">No data yet</p>",
+    "editor": {
+     "language": "html",
+     "format": "auto"
+    },
+    "editors": [],
+    "wrap": true,
+    "helpers": "",
+    "afterRender": "",
+    "styles": "",
+    "status": "",
+    "externalStyles": [],
+    "contentPartials": []
+   },
+   "id": 2
+  },
+  {
+   "type": "marcusolsson-dynamictext-panel",
+   "title": "Chose a plan for ${newest}",
+   "description": "Employees who picked a health plan in the newest yearly enrollment.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "platform-db"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "platform-db"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "WITH f AS (SELECT (SELECT coalesce(sum(value), 0)::numeric FROM ops.business_figure WHERE topic = 'enrollment' AND item = 'Chose a plan' AND plan_year = (SELECT max(plan_year) FROM ops.business_figure WHERE topic = 'enrollment')) AS chose, (SELECT coalesce(sum(value), 0)::numeric FROM ops.business_figure WHERE topic = 'enrollment' AND plan_year = (SELECT max(plan_year) FROM ops.business_figure WHERE topic = 'enrollment')) AS invited, (SELECT coalesce(sum(value), 0)::numeric FROM ops.business_figure WHERE topic = 'enrollment' AND item = 'Still deciding' AND plan_year = (SELECT max(plan_year) FROM ops.business_figure WHERE topic = 'enrollment')) AS deciding) SELECT to_char(chose, 'FM999,999,999,990') AS value, coalesce(round(100.0 * (chose) / nullif(invited, 0)), 0) AS share, 'of ' || to_char(invited, 'FM999,999,999,990') || ' who were invited. ' || CASE WHEN deciding = 0 THEN 'The others said no or missed the deadline.' WHEN deciding = 1 THEN '1 is still deciding.' ELSE to_char(deciding, 'FM999,999,999,990') || ' are still deciding.' END AS note FROM f WHERE NOT NOT EXISTS (SELECT 1 FROM ops.business_figure)"
+    }
+   ],
+   "gridPos": {
+    "x": 6,
+    "y": 3,
+    "w": 6,
+    "h": 5
+   },
+   "fieldConfig": {
+    "defaults": {},
+    "overrides": []
+   },
+   "options": {
+    "renderMode": "allRows",
+    "content": "{{#each data}}{{#if quiet}}<div class=\"lh-kpi {{tone}}\"><div class=\"lh-value\">{{value}}</div> {{#if share}}<div class=\"lh-meter\"><i style=\"width:{{share}}%\"></i></div>{{/if}} <div class=\"lh-note\">{{note}}</div></div>{{else}}<div><a class=\"lh-kpi {{tone}}\" href=\"/d/enrollment?kiosk&theme=light#Company%20by%20company\"><div class=\"lh-value\">{{value}}</div> {{#if share}}<div class=\"lh-meter\"><i style=\"width:{{share}}%\"></i></div>{{/if}} <div class=\"lh-note\">{{note}}</div></a></div>{{/if}}{{/each}}",
+    "defaultContent": "<p class=\"lh-empty small\">No data yet</p>",
+    "editor": {
+     "language": "html",
+     "format": "auto"
+    },
+    "editors": [],
+    "wrap": true,
+    "helpers": "",
+    "afterRender": "",
+    "styles": "",
+    "status": "",
+    "externalStyles": [],
+    "contentPartials": []
+   },
+   "id": 3
+  },
+  {
+   "type": "marcusolsson-dynamictext-panel",
+   "title": "Took one of our five picks",
+   "description": "Of the employees who chose a plan and had our advice in front of them.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "platform-db"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "platform-db"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "WITH f AS (SELECT (SELECT coalesce(sum(value), 0)::numeric FROM ops.business_figure WHERE topic = 'advice' AND plan_year = (SELECT max(plan_year) FROM ops.business_figure WHERE topic = 'enrollment') AND item <> 'Another plan') AS took, (SELECT coalesce(sum(value), 0)::numeric FROM ops.business_figure WHERE topic = 'advice' AND plan_year = (SELECT max(plan_year) FROM ops.business_figure WHERE topic = 'enrollment')) AS everybody, (SELECT coalesce(sum(value), 0)::numeric FROM ops.business_figure WHERE topic = 'advice' AND item = 'Our first pick' AND plan_year = (SELECT max(plan_year) FROM ops.business_figure WHERE topic = 'enrollment')) AS best, (SELECT coalesce(sum(value), 0)::numeric FROM ops.business_figure WHERE topic = 'plans_compared' AND plan_year = (SELECT max(plan_year) FROM ops.business_figure WHERE topic = 'enrollment')) AS plans) SELECT CASE WHEN everybody = 0 THEN '\u2013' WHEN took > 0 AND 200.0 * took < everybody THEN '<1%' WHEN took < everybody AND 200.0 * took >= 199.0 * everybody THEN '>99%' ELSE round((100.0 * took / everybody)::numeric) || '%' END AS value, coalesce(round(100.0 * (took) / nullif(everybody, 0)), 0) AS share, CASE WHEN everybody = 0 THEN 'Nobody has chosen with our advice in front of them yet.' ELSE to_char(best, 'FM999,999,999,990') || ' took the very first one. We compare ' || round(plans) || ' plans for each.' END AS note FROM f WHERE NOT NOT EXISTS (SELECT 1 FROM ops.business_figure)"
+    }
+   ],
+   "gridPos": {
+    "x": 12,
+    "y": 3,
+    "w": 6,
+    "h": 5
+   },
+   "fieldConfig": {
+    "defaults": {},
+    "overrides": []
+   },
+   "options": {
+    "renderMode": "allRows",
+    "content": "{{#each data}}{{#if quiet}}<div class=\"lh-kpi {{tone}}\"><div class=\"lh-value\">{{value}}</div> {{#if share}}<div class=\"lh-meter\"><i style=\"width:{{share}}%\"></i></div>{{/if}} <div class=\"lh-note\">{{note}}</div></div>{{else}}<div><a class=\"lh-kpi {{tone}}\" href=\"/d/enrollment?kiosk&theme=light#Did%20they%20take%20our%20advice%3F\"><div class=\"lh-value\">{{value}}</div> {{#if share}}<div class=\"lh-meter\"><i style=\"width:{{share}}%\"></i></div>{{/if}} <div class=\"lh-note\">{{note}}</div></a></div>{{/if}}{{/each}}",
+    "defaultContent": "<p class=\"lh-empty small\">No data yet</p>",
+    "editor": {
+     "language": "html",
+     "format": "auto"
+    },
+    "editors": [],
+    "wrap": true,
+    "helpers": "",
+    "afterRender": "",
+    "styles": "",
+    "status": "",
+    "externalStyles": [],
+    "contentPartials": []
+   },
+   "id": 4
+  },
+  {
+   "type": "marcusolsson-dynamictext-panel",
+   "title": "Allowance too low",
+   "description": "Employees who would pay more for basic insurance than the law calls affordable. Companies with 50 or more employees can be fined for their full-time staff.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "platform-db"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "platform-db"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "WITH f AS (SELECT (SELECT coalesce(sum(value), 0)::numeric FROM ops.business_figure WHERE topic = 'allowance' AND item = 'Too low' AND day = date_trunc('month', now() AT TIME ZONE 'America/Chicago')::date) AS low, (SELECT coalesce(sum(value), 0)::numeric FROM ops.business_figure WHERE topic = 'allowance' AND day = date_trunc('month', now() AT TIME ZONE 'America/Chicago')::date) AS everybody, (SELECT coalesce(sum(value), 0)::numeric FROM ops.business_figure WHERE topic = 'allowance_fine' AND item = 'Too low' AND day = date_trunc('month', now() AT TIME ZONE 'America/Chicago')::date) AS fine) SELECT to_char(low, 'FM999,999,999,990') AS value, CASE WHEN low > 0 THEN 'warn' END AS tone, CASE WHEN low = 0 THEN 'Nobody''s allowance is too low this month.' ELSE 'employees this month, or ' || CASE WHEN everybody = 0 THEN '\u2013' WHEN low > 0 AND 200.0 * low < everybody THEN '<1%' WHEN low < everybody AND 200.0 * low >= 199.0 * everybody THEN '>99%' ELSE round((100.0 * low / everybody)::numeric) || '%' END || '. For ' || to_char(fine, 'FM999,999,999,990') || ' of them the company can be fined.' END AS note FROM f WHERE NOT NOT EXISTS (SELECT 1 FROM ops.business_figure)"
+    }
+   ],
+   "gridPos": {
+    "x": 18,
+    "y": 3,
+    "w": 6,
+    "h": 5
+   },
+   "fieldConfig": {
+    "defaults": {},
+    "overrides": []
+   },
+   "options": {
+    "renderMode": "allRows",
+    "content": "{{#each data}}{{#if quiet}}<div class=\"lh-kpi {{tone}}\"><div class=\"lh-value\">{{value}}</div> {{#if share}}<div class=\"lh-meter\"><i style=\"width:{{share}}%\"></i></div>{{/if}} <div class=\"lh-note\">{{note}}</div></div>{{else}}<div><a class=\"lh-kpi {{tone}}\" href=\"/d/allowances?kiosk&theme=light#Company%20by%20company\"><div class=\"lh-value\">{{value}}</div> {{#if share}}<div class=\"lh-meter\"><i style=\"width:{{share}}%\"></i></div>{{/if}} <div class=\"lh-note\">{{note}}</div></a></div>{{/if}}{{/each}}",
+    "defaultContent": "<p class=\"lh-empty small\">No data yet</p>",
+    "editor": {
+     "language": "html",
+     "format": "auto"
+    },
+    "editors": [],
+    "wrap": true,
+    "helpers": "",
+    "afterRender": "",
+    "styles": "",
+    "status": "",
+    "externalStyles": [],
+    "contentPartials": []
+   },
+   "id": 5
+  },
+  {
+   "type": "barchart",
+   "title": "Employees with health insurance",
+   "description": "Counted on the 1st of each month.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "platform-db"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "platform-db"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT to_char(day, 'Mon') || CASE WHEN day = min(day) OVER () OR EXTRACT(MONTH FROM day) = 1 THEN to_char(day, ' ''YY') ELSE '' END AS \"Month\", sum(value) AS \"Employees\" FROM ops.business_figure WHERE topic = 'covered_by_month' AND day <= date_trunc('month', now() AT TIME ZONE 'America/Chicago')::date AND day > date_trunc('month', now() AT TIME ZONE 'America/Chicago')::date - interval '12 months' GROUP BY day ORDER BY day"
+    }
+   ],
+   "gridPos": {
+    "x": 0,
+    "y": 8,
+    "w": 12,
+    "h": 9
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "locale",
+     "min": 0,
+     "decimals": 0,
+     "noValue": "No data yet",
+     "color": {
+      "mode": "fixed",
+      "fixedColor": "#00919f"
+     },
+     "custom": {
+      "fillOpacity": 100,
+      "lineWidth": 0,
+      "axisBorderShow": false,
+      "axisSoftMin": 0,
+      "gradientMode": "none"
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Chose a plan"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#00919f"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Said no"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#cf7f00"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Still deciding"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#6d5ae6"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Missed the deadline"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#d9567c"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Enough"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#00919f"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Too low"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#d9567c"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "No allowance"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#7d8f96"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Company pays"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#00919f"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Employee pays"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#cf7f00"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Added"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#00919f"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Changed"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#cf7f00"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Removed"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#6d5ae6"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Running"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#00919f"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Waiting"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#cf7f00"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Answered"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#00919f"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Failed"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#d9567c"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Passed"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#00919f"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Scheduler"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#cf7f00"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Platform log"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#00919f"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "List of tables"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#6d5ae6"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "HR system"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#3f8fe0"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byType",
+       "options": "string"
+      },
+      "properties": [
+       {
+        "id": "noValue",
+        "value": " "
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "orientation": "vertical",
+    "stacking": "normal",
+    "barWidth": 0.72,
+    "groupWidth": 0.72,
+    "barRadius": 0.12,
+    "showValue": "never",
+    "xTickLabelRotation": 0,
+    "xTickLabelSpacing": 44,
+    "fullHighlight": true,
+    "legend": {
+     "showLegend": false,
+     "displayMode": "list",
+     "placement": "bottom",
+     "calcs": []
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "none"
+    }
+   },
+   "id": 6
+  },
+  {
+   "type": "barchart",
+   "title": "Choices for ${newest}, week by week",
+   "description": "Weeks start on Monday. People who missed the deadline made no choice, so they aren't in here.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "platform-db"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "platform-db"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT to_char(date_trunc('week', day), 'FMDD Mon') || CASE WHEN max(date_trunc('week', day)) OVER () - min(date_trunc('week', day)) OVER () > interval '300 days' THEN to_char(date_trunc('week', day), ' ''YY') ELSE '' END AS \"Week\", sum(chose) AS \"Chose a plan\", sum(no) AS \"Said no\" FROM ( SELECT date_trunc('week', day) AS day, sum(value) FILTER (WHERE item = 'Chose a plan') AS chose, sum(value) FILTER (WHERE item = 'Said no') AS no FROM ops.business_figure WHERE topic = 'decided' AND plan_year = (SELECT max(plan_year) FROM ops.business_figure WHERE topic = 'enrollment') GROUP BY 1) w GROUP BY day ORDER BY day"
+    }
+   ],
+   "gridPos": {
+    "x": 12,
+    "y": 8,
+    "w": 12,
+    "h": 9
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "locale",
+     "min": 0,
+     "decimals": 0,
+     "noValue": "No data yet",
+     "color": {
+      "mode": "fixed",
+      "fixedColor": "#00919f"
+     },
+     "custom": {
+      "fillOpacity": 100,
+      "lineWidth": 0,
+      "axisBorderShow": false,
+      "axisSoftMin": 0,
+      "gradientMode": "none"
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Chose a plan"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#00919f"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Said no"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#cf7f00"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Still deciding"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#6d5ae6"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Missed the deadline"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#d9567c"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Enough"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#00919f"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Too low"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#d9567c"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "No allowance"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#7d8f96"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Company pays"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#00919f"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Employee pays"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#cf7f00"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Added"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#00919f"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Changed"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#cf7f00"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Removed"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#6d5ae6"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Running"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#00919f"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Waiting"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#cf7f00"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Answered"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#00919f"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Failed"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#d9567c"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Passed"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#00919f"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Scheduler"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#cf7f00"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Platform log"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#00919f"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "List of tables"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#6d5ae6"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "HR system"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#3f8fe0"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byType",
+       "options": "string"
+      },
+      "properties": [
+       {
+        "id": "noValue",
+        "value": " "
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "orientation": "vertical",
+    "stacking": "normal",
+    "barWidth": 0.72,
+    "groupWidth": 0.72,
+    "barRadius": 0.12,
+    "showValue": "never",
+    "xTickLabelRotation": 0,
+    "xTickLabelSpacing": 56,
+    "fullHighlight": true,
+    "legend": {
+     "showLegend": true,
+     "displayMode": "list",
+     "placement": "bottom",
+     "calcs": []
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "none"
+    }
+   },
+   "id": 7
+  },
+  {
+   "type": "marcusolsson-dynamictext-panel",
+   "title": "Is everything up to date?",
+   "description": "What the platform keeps fresh, and when it last did.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "platform-db"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "platform-db"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT name, explanation, state, CASE WHEN state IN ('Failed', 'Cut off') THEN 'bad' WHEN state = 'Late' THEN 'warn' WHEN state IN ('Updating now', 'Loading') THEN 'busy' WHEN state = 'Not yet' THEN 'idle' ELSE '' END AS tone, CASE WHEN at IS NULL THEN 'No update yet' ELSE 'Last update: ' || CASE WHEN at IS NULL THEN 'never' WHEN EXTRACT(EPOCH FROM now() - at) < 90 THEN 'just now' WHEN EXTRACT(EPOCH FROM now() - at) < 5400 THEN round(EXTRACT(EPOCH FROM now() - at) / 60) || ' minutes ago' WHEN EXTRACT(EPOCH FROM now() - at) < 172800 THEN round(EXTRACT(EPOCH FROM now() - at) / 3600) || ' hours ago' ELSE round(EXTRACT(EPOCH FROM now() - at) / 86400) || ' days ago' END END AS detail, CASE dag WHEN 'data_quality' THEN '/d/accuracy?kiosk&theme=light' ELSE '/d/updates?kiosk&theme=light#Latest%20updates' END AS link FROM ( SELECT s.dag, l.label AS name, l.explanation, l.sort_order, CASE WHEN NOT EXISTS (SELECT 1 FROM ops.platform_state WHERE name = 'history_loaded') THEN CASE WHEN (SELECT status FROM (SELECT CASE WHEN count(*) = 0 THEN 'none' ELSE coalesce(max(status) FILTER (WHERE layer = 'dag'), 'running') END AS status, min(started_at) AS started FROM ops.job_run WHERE airflow_run_id = (SELECT airflow_run_id FROM ops.job_run WHERE airflow_run_id LIKE 'dag_load_history/%' ORDER BY id DESC LIMIT 1)) f) = 'running' THEN 'Loading' ELSE 'Not yet' END WHEN run.status = 'failed' THEN 'Failed' WHEN s.dag = 'hr_history' AND (SELECT coalesce(max(heartbeat_at) < now() - interval '5 minutes', false) FROM ops.capture_status) THEN 'Cut off' WHEN busy.id IS NOT NULL THEN 'Updating now' WHEN done.at IS NULL THEN 'Not yet' WHEN now() - done.at > s.allowed THEN 'Late' ELSE 'Up to date' END AS state, done.at, coalesce(now() - done.at > s.allowed, false) AS late FROM (VALUES ('hr_history', 'hr_history', 'gold', NULL, interval '2 hours'), ('plan_feed', 'plan_feed', 'gold', NULL, interval '26 hours'), ('recommendations', 'recommendations', 'serving', NULL, interval '26 hours'), ('dbt_reports', 'reports', 'dbt', 'reports', interval '26 hours'), ('data_quality', 'quality', 'check', NULL, interval '26 hours')) AS s (dag, pipeline, step, only_table, allowed) JOIN ops.label l ON l.kind = 'pipeline' AND l.name = s.dag LEFT JOIN LATERAL (SELECT max(finished_at) AS at FROM ops.job_run WHERE pipeline = s.pipeline AND layer = s.step AND status IN ('success', 'skipped') AND table_name = coalesce(s.only_table, table_name)) done ON true LEFT JOIN LATERAL (SELECT status FROM ops.job_run WHERE pipeline = s.dag AND layer = 'dag' ORDER BY id DESC LIMIT 1) run ON true LEFT JOIN LATERAL (SELECT id FROM ops.job_run WHERE pipeline = s.pipeline AND status = 'running' AND started_at > now() - interval '1 hour' LIMIT 1) busy ON true) s ORDER BY sort_order"
+    }
+   ],
+   "gridPos": {
+    "x": 0,
+    "y": 17,
+    "w": 14,
+    "h": 12
+   },
+   "fieldConfig": {
+    "defaults": {},
+    "overrides": []
+   },
+   "options": {
+    "renderMode": "allRows",
+    "content": "<ul class=\"lh-list\"> {{#each data}}<li><div><strong>{{#if link}}<a href=\"{{link}}\">{{name}}</a>{{else}}{{name}}{{/if}}</strong><small>{{explanation}}</small></div> <div class=\"lh-side\"><span class=\"lh-pill {{tone}}\">{{state}}</span><small>{{detail}}</small></div></li>{{/each}}</ul>",
+    "defaultContent": "<p class=\"lh-empty\">No data yet</p>",
+    "editor": {
+     "language": "html",
+     "format": "auto"
+    },
+    "editors": [],
+    "wrap": true,
+    "helpers": "",
+    "afterRender": "",
+    "styles": "",
+    "status": "",
+    "externalStyles": [],
+    "contentPartials": []
+   },
+   "id": 8
+  },
+  {
+   "type": "alertlist",
+   "title": "Needs attention",
+   "description": "Alerts that are on right now. An email is sent as well.",
+   "datasource": null,
+   "targets": [],
+   "gridPos": {
+    "x": 14,
+    "y": 17,
+    "w": 10,
+    "h": 12
+   },
+   "options": {
+    "viewMode": "list",
+    "groupMode": "default",
+    "maxItems": 10,
+    "sortOrder": 3,
+    "alertInstanceLabelFilter": "",
+    "stateFilter": {
+     "firing": true,
+     "pending": false,
+     "noData": true,
+     "normal": false,
+     "error": true
+    }
+   },
+   "id": 9
+  }
+ ]
+}

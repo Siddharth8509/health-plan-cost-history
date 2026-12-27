@@ -1,0 +1,22 @@
+version: 2
+
+snapshots:
+  - name: snp_medical_plans
+    relation: source('gold', 'medical_plans')
+    description: >
+      Every version of every plan that we have seen. The vendor sends the whole catalogue each time and overwrites
+      what was wrong, so this is the only place that still knows the deductible somebody saw when they enrolled.
+      Versions are dated by the vendor's own change date, not by the moment dbt ran.
+      When we correct our own reading of a plan, that is no new version: the open one is corrected.
+    config:
+      unique_key: [plan_id, plan_year]
+      strategy: timestamp
+      updated_at: vendor_updated_at
+      hard_deletes: invalidate
+      pre_hook: "{{ repair_open_version(source('gold', 'medical_plans'), ['plan_id', 'plan_year'], 'vendor_updated_at') }}"
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments: { combination_of_columns: [plan_id, plan_year, dbt_valid_from] }
+    columns:
+      - name: dbt_valid_from
+        data_tests: [not_null]

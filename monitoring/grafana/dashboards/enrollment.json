@@ -1,0 +1,1260 @@
+{
+ "uid": "enrollment",
+ "title": "Enrollment",
+ "description": "Who chose what, and what does it cost?",
+ "tags": [
+  "lakehouse"
+ ],
+ "timezone": "browser",
+ "schemaVersion": 41,
+ "editable": false,
+ "graphTooltip": 0,
+ "refresh": "1m",
+ "time": {
+  "from": "now-24h",
+  "to": "now"
+ },
+ "links": [
+  {
+   "type": "dashboards",
+   "title": "Pages",
+   "tags": [
+    "lakehouse"
+   ],
+   "asDropdown": false
+  }
+ ],
+ "timepicker": {
+  "hidden": true,
+  "quick_ranges": [
+   {
+    "display": "Last hour",
+    "from": "now-1h",
+    "to": "now"
+   },
+   {
+    "display": "Last 6 hours",
+    "from": "now-6h",
+    "to": "now"
+   },
+   {
+    "display": "Last 24 hours",
+    "from": "now-24h",
+    "to": "now"
+   },
+   {
+    "display": "Last 2 days",
+    "from": "now-2d",
+    "to": "now"
+   },
+   {
+    "display": "Last 7 days",
+    "from": "now-7d",
+    "to": "now"
+   },
+   {
+    "display": "Last 30 days",
+    "from": "now-30d",
+    "to": "now"
+   },
+   {
+    "display": "Last 90 days",
+    "from": "now-90d",
+    "to": "now"
+   }
+  ],
+  "refresh_intervals": [
+   "1m",
+   "5m",
+   "15m",
+   "1h"
+  ]
+ },
+ "templating": {
+  "list": [
+   {
+    "type": "query",
+    "name": "year",
+    "label": "Plan year",
+    "datasource": {
+     "type": "grafana-postgresql-datasource",
+     "uid": "platform-db"
+    },
+    "query": "SELECT DISTINCT plan_year FROM ops.business_figure WHERE topic = 'enrollment' UNION SELECT EXTRACT(YEAR FROM now() + interval '2 months')::int WHERE NOT EXISTS (SELECT 1 FROM ops.business_figure) ORDER BY 1 DESC",
+    "definition": "SELECT DISTINCT plan_year FROM ops.business_figure WHERE topic = 'enrollment' UNION SELECT EXTRACT(YEAR FROM now() + interval '2 months')::int WHERE NOT EXISTS (SELECT 1 FROM ops.business_figure) ORDER BY 1 DESC",
+    "refresh": 1,
+    "sort": 0,
+    "multi": false,
+    "includeAll": false,
+    "allowCustomValue": false,
+    "options": [],
+    "current": {},
+    "hide": 0
+   },
+   {
+    "type": "query",
+    "name": "company",
+    "label": "Company",
+    "datasource": {
+     "type": "grafana-postgresql-datasource",
+     "uid": "platform-db"
+    },
+    "query": "SELECT DISTINCT company FROM ops.business_figure WHERE topic = 'enrollment' UNION SELECT 'No companies yet' WHERE NOT EXISTS (SELECT 1 FROM ops.business_figure) ORDER BY 1",
+    "definition": "SELECT DISTINCT company FROM ops.business_figure WHERE topic = 'enrollment' UNION SELECT 'No companies yet' WHERE NOT EXISTS (SELECT 1 FROM ops.business_figure) ORDER BY 1",
+    "refresh": 1,
+    "sort": 0,
+    "multi": false,
+    "includeAll": true,
+    "allowCustomValue": false,
+    "options": [],
+    "current": {
+     "text": "All",
+     "value": "$__all"
+    },
+    "hide": 0
+   },
+   {
+    "type": "query",
+    "name": "first",
+    "label": "Start with",
+    "datasource": {
+     "type": "grafana-postgresql-datasource",
+     "uid": "platform-db"
+    },
+    "query": "SELECT name FROM (VALUES ('Still deciding', 0), ('Need a call', 1), ('Missed the deadline', 2), ('Largest companies', 3)) AS t (name, place) ORDER BY place",
+    "definition": "SELECT name FROM (VALUES ('Still deciding', 0), ('Need a call', 1), ('Missed the deadline', 2), ('Largest companies', 3)) AS t (name, place) ORDER BY place",
+    "refresh": 1,
+    "sort": 0,
+    "multi": false,
+    "includeAll": false,
+    "allowCustomValue": false,
+    "options": [],
+    "current": {},
+    "hide": 0
+   }
+  ]
+ },
+ "annotations": {
+  "list": []
+ },
+ "panels": [
+  {
+   "type": "marcusolsson-dynamictext-panel",
+   "title": "",
+   "description": "What the page Enrollment says, in one sentence.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "platform-db"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "platform-db"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "WITH f AS (SELECT (SELECT coalesce(sum(value), 0)::numeric FROM ops.business_figure WHERE topic = 'enrollment' AND plan_year = nullif(${year:sqlstring}, '')::int AND company = ANY(ARRAY[${company:sqlstring}]::text[])) AS invited, (SELECT coalesce(sum(value), 0)::numeric FROM ops.business_figure WHERE topic = 'enrollment' AND item = 'Chose a plan' AND plan_year = nullif(${year:sqlstring}, '')::int AND company = ANY(ARRAY[${company:sqlstring}]::text[])) AS chose, (SELECT coalesce(sum(value), 0)::numeric FROM ops.business_figure WHERE topic = 'enrollment' AND item = 'Said no' AND plan_year = nullif(${year:sqlstring}, '')::int AND company = ANY(ARRAY[${company:sqlstring}]::text[])) AS no, (SELECT coalesce(sum(value), 0)::numeric FROM ops.business_figure WHERE topic = 'enrollment' AND item = 'Missed the deadline' AND plan_year = nullif(${year:sqlstring}, '')::int AND company = ANY(ARRAY[${company:sqlstring}]::text[])) AS missed, (SELECT coalesce(sum(value), 0)::numeric FROM ops.business_figure WHERE topic = 'enrollment' AND item = 'Still deciding' AND plan_year = nullif(${year:sqlstring}, '')::int AND company = ANY(ARRAY[${company:sqlstring}]::text[])) AS deciding, (SELECT coalesce(sum(value), 0)::numeric FROM ops.business_figure WHERE topic = 'enrollment' AND item = 'Invitation cancelled' AND plan_year = nullif(${year:sqlstring}, '')::int AND company = ANY(ARRAY[${company:sqlstring}]::text[])) AS cancelled) SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM ops.business_figure) THEN 'There are no figures yet. The page Overview says how far the first load is.' WHEN invited = 0 THEN 'Nobody was invited to choose a health plan for ' || nullif(${year:sqlstring}, '')::int || '.' ELSE '<b>' || to_char(invited, 'FM999,999,999,990') || '</b>' || CASE WHEN invited = 1 THEN ' employee was' ELSE ' employees were' END || ' invited to choose a health plan for ' || nullif(${year:sqlstring}, '')::int || '. <b>' || to_char(chose, 'FM999,999,999,990') || '</b> did, <b>' || to_char(no, 'FM999,999,999,990') || '</b> said no, ' || CASE WHEN cancelled = 0 THEN '' ELSE '<b>' || to_char(cancelled, 'FM999,999,999,990') || CASE WHEN cancelled = 1 THEN ' </b> invitation was' ELSE ' </b> invitations were' END || ' cancelled, ' END || CASE WHEN deciding = 0 THEN 'and <b>' || to_char(missed, 'FM999,999,999,990') || '</b> missed the deadline.' ELSE '<b>' || to_char(missed, 'FM999,999,999,990') || '</b> missed the deadline, and <b>' || to_char(deciding, 'FM999,999,999,990') || '</b>' || CASE WHEN deciding = 1 THEN ' is' ELSE ' are' END || ' still deciding.' END END AS lead, CASE WHEN cardinality(ARRAY[${company:sqlstring}]::text[]) = 1 AND NOT NOT EXISTS (SELECT 1 FROM ops.business_figure) THEN (ARRAY[${company:sqlstring}]::text[])[1] END AS only, '/d/enrollment?kiosk&theme=light&var-year=${year}&var-company=$__all' AS everybody FROM f"
+    }
+   ],
+   "gridPos": {
+    "x": 0,
+    "y": 0,
+    "w": 24,
+    "h": 3
+   },
+   "fieldConfig": {
+    "defaults": {},
+    "overrides": []
+   },
+   "options": {
+    "renderMode": "allRows",
+    "content": "{{#each data}}<div class=\"lh-head\"><h1 class=\"lh-title\">Enrollment</h1> {{#if only}}<span class=\"lh-only\">Only <b>{{only}}</b><a href=\"{{everybody}}\">Show all companies</a></span>{{/if}}</div> <p class=\"lh-lead\">{{{lead}}}</p>{{/each}}",
+    "defaultContent": "<p class=\"lh-empty\">No data yet</p>",
+    "editor": {
+     "language": "html",
+     "format": "auto"
+    },
+    "editors": [],
+    "wrap": true,
+    "helpers": "",
+    "afterRender": "",
+    "styles": "",
+    "status": "",
+    "externalStyles": [],
+    "contentPartials": []
+   },
+   "transparent": true,
+   "id": 1
+  },
+  {
+   "type": "marcusolsson-dynamictext-panel",
+   "title": "Chose a plan",
+   "description": "Out of everybody who was invited.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "platform-db"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "platform-db"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "WITH f AS (SELECT (SELECT coalesce(sum(value), 0)::numeric FROM ops.business_figure WHERE topic = 'enrollment' AND item = 'Chose a plan' AND plan_year = nullif(${year:sqlstring}, '')::int AND company = ANY(ARRAY[${company:sqlstring}]::text[])) AS chose, (SELECT coalesce(sum(value), 0)::numeric FROM ops.business_figure WHERE topic = 'enrollment' AND plan_year = nullif(${year:sqlstring}, '')::int AND company = ANY(ARRAY[${company:sqlstring}]::text[])) AS invited, (SELECT coalesce(sum(value), 0)::numeric FROM ops.business_figure WHERE topic = 'progress' AND item = 'Waiting for the insurer' AND plan_year = nullif(${year:sqlstring}, '')::int AND company = ANY(ARRAY[${company:sqlstring}]::text[])) AS waiting, (SELECT coalesce(sum(value), 0)::numeric FROM ops.business_figure WHERE topic = 'progress' AND item = 'Cancelled before it started' AND plan_year = nullif(${year:sqlstring}, '')::int AND company = ANY(ARRAY[${company:sqlstring}]::text[])) AS cancelled) SELECT CASE WHEN invited = 0 THEN '\u2013' WHEN chose > 0 AND 200.0 * chose < invited THEN '<1%' WHEN chose < invited AND 200.0 * chose >= 199.0 * invited THEN '>99%' ELSE round((100.0 * chose / invited)::numeric) || '%' END AS value, coalesce(round(100.0 * (chose) / nullif(invited, 0)), 0) AS share, CASE WHEN invited = 0 THEN 'Nobody was invited.' ELSE to_char(chose, 'FM999,999,999,990') || ' of ' || to_char(invited, 'FM999,999,999,990') || '. ' END || CASE WHEN chose = 0 THEN '' WHEN waiting + cancelled = 0 THEN 'The insurers have confirmed all of them.' WHEN waiting = 0 THEN to_char(cancelled, 'FM999,999,999,990') || CASE WHEN cancelled = 1 THEN ' was' ELSE ' were' END || ' cancelled before the start.' WHEN waiting = 1 THEN '1 is waiting for the insurer to confirm.' ELSE to_char(waiting, 'FM999,999,999,990') || ' are waiting for the insurer to confirm.' END AS note FROM f WHERE NOT NOT EXISTS (SELECT 1 FROM ops.business_figure)"
+    }
+   ],
+   "gridPos": {
+    "x": 0,
+    "y": 3,
+    "w": 6,
+    "h": 5
+   },
+   "fieldConfig": {
+    "defaults": {},
+    "overrides": []
+   },
+   "options": {
+    "renderMode": "allRows",
+    "content": "{{#each data}}{{#if quiet}}<div class=\"lh-kpi {{tone}}\"><div class=\"lh-value\">{{value}}</div> {{#if share}}<div class=\"lh-meter\"><i style=\"width:{{share}}%\"></i></div>{{/if}} <div class=\"lh-note\">{{note}}</div></div>{{else}}<div><a class=\"lh-kpi {{tone}}\" href=\"#Where everybody stands\"><div class=\"lh-value\">{{value}}</div> {{#if share}}<div class=\"lh-meter\"><i style=\"width:{{share}}%\"></i></div>{{/if}} <div class=\"lh-note\">{{note}}</div></a></div>{{/if}}{{/each}}",
+    "defaultContent": "<p class=\"lh-empty small\">No data yet</p>",
+    "editor": {
+     "language": "html",
+     "format": "auto"
+    },
+    "editors": [],
+    "wrap": true,
+    "helpers": "",
+    "afterRender": "",
+    "styles": "",
+    "status": "",
+    "externalStyles": [],
+    "contentPartials": []
+   },
+   "id": 2
+  },
+  {
+   "type": "marcusolsson-dynamictext-panel",
+   "title": "Still deciding",
+   "description": "Their enrollment window is open. A reminder helps.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "platform-db"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "platform-db"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "WITH f AS (SELECT (SELECT coalesce(sum(value), 0)::numeric FROM ops.business_figure WHERE topic = 'enrollment' AND item = 'Still deciding' AND plan_year = nullif(${year:sqlstring}, '')::int AND company = ANY(ARRAY[${company:sqlstring}]::text[])) AS deciding) SELECT to_char(deciding, 'FM999,999,999,990') AS value, deciding = 0 AS quiet, CASE WHEN deciding = 0 THEN 'Nobody''s enrollment window is open.' ELSE CASE WHEN deciding = 1 THEN 'employee' ELSE 'employees' END || (SELECT CASE WHEN n > 1 THEN ' at ' || n || ' companies' ELSE '' END FROM (SELECT count(DISTINCT company) AS n FROM ops.business_figure WHERE topic = 'enrollment' AND item = 'Still deciding' AND plan_year = nullif(${year:sqlstring}, '')::int AND company = ANY(ARRAY[${company:sqlstring}]::text[])) c) || ' can still choose. A reminder helps.' END AS note FROM f WHERE NOT NOT EXISTS (SELECT 1 FROM ops.business_figure)"
+    }
+   ],
+   "gridPos": {
+    "x": 6,
+    "y": 3,
+    "w": 6,
+    "h": 5
+   },
+   "fieldConfig": {
+    "defaults": {},
+    "overrides": []
+   },
+   "options": {
+    "renderMode": "allRows",
+    "content": "{{#each data}}{{#if quiet}}<div class=\"lh-kpi {{tone}}\"><div class=\"lh-value\">{{value}}</div> {{#if share}}<div class=\"lh-meter\"><i style=\"width:{{share}}%\"></i></div>{{/if}} <div class=\"lh-note\">{{note}}</div></div>{{else}}<div><a class=\"lh-kpi {{tone}}\" href=\"/d/enrollment?kiosk&theme=light&var-first=Still deciding#Company%20by%20company\"><div class=\"lh-value\">{{value}}</div> {{#if share}}<div class=\"lh-meter\"><i style=\"width:{{share}}%\"></i></div>{{/if}} <div class=\"lh-note\">{{note}}</div></a></div>{{/if}}{{/each}}",
+    "defaultContent": "<p class=\"lh-empty small\">No data yet</p>",
+    "editor": {
+     "language": "html",
+     "format": "auto"
+    },
+    "editors": [],
+    "wrap": true,
+    "helpers": "",
+    "afterRender": "",
+    "styles": "",
+    "status": "",
+    "externalStyles": [],
+    "contentPartials": []
+   },
+   "id": 3
+  },
+  {
+   "type": "marcusolsson-dynamictext-panel",
+   "title": "Took one of our five picks",
+   "description": "Out of the people who chose a plan and had our advice in front of them.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "platform-db"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "platform-db"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "WITH f AS (SELECT (SELECT coalesce(sum(value), 0)::numeric FROM ops.business_figure WHERE topic = 'advice' AND plan_year = nullif(${year:sqlstring}, '')::int AND company = ANY(ARRAY[${company:sqlstring}]::text[]) AND item <> 'Another plan') AS took, (SELECT coalesce(sum(value), 0)::numeric FROM ops.business_figure WHERE topic = 'advice' AND plan_year = nullif(${year:sqlstring}, '')::int AND company = ANY(ARRAY[${company:sqlstring}]::text[])) AS everybody) SELECT CASE WHEN everybody = 0 THEN '\u2013' WHEN took > 0 AND 200.0 * took < everybody THEN '<1%' WHEN took < everybody AND 200.0 * took >= 199.0 * everybody THEN '>99%' ELSE round((100.0 * took / everybody)::numeric) || '%' END AS value, coalesce(round(100.0 * (took) / nullif(everybody, 0)), 0) AS share, CASE WHEN everybody = 0 THEN 'Nobody chose with our advice in front of them.' ELSE to_char(took, 'FM999,999,999,990') || ' of ' || to_char(everybody, 'FM999,999,999,990') || CASE WHEN everybody = 1 THEN ' person' ELSE ' people' END || '.' END AS note FROM f WHERE NOT NOT EXISTS (SELECT 1 FROM ops.business_figure)"
+    }
+   ],
+   "gridPos": {
+    "x": 12,
+    "y": 3,
+    "w": 6,
+    "h": 5
+   },
+   "fieldConfig": {
+    "defaults": {},
+    "overrides": []
+   },
+   "options": {
+    "renderMode": "allRows",
+    "content": "{{#each data}}{{#if quiet}}<div class=\"lh-kpi {{tone}}\"><div class=\"lh-value\">{{value}}</div> {{#if share}}<div class=\"lh-meter\"><i style=\"width:{{share}}%\"></i></div>{{/if}} <div class=\"lh-note\">{{note}}</div></div>{{else}}<div><a class=\"lh-kpi {{tone}}\" href=\"/d/enrollment?kiosk&theme=light#Did%20they%20take%20our%20advice%3F\"><div class=\"lh-value\">{{value}}</div> {{#if share}}<div class=\"lh-meter\"><i style=\"width:{{share}}%\"></i></div>{{/if}} <div class=\"lh-note\">{{note}}</div></a></div>{{/if}}{{/each}}",
+    "defaultContent": "<p class=\"lh-empty small\">No data yet</p>",
+    "editor": {
+     "language": "html",
+     "format": "auto"
+    },
+    "editors": [],
+    "wrap": true,
+    "helpers": "",
+    "afterRender": "",
+    "styles": "",
+    "status": "",
+    "externalStyles": [],
+    "contentPartials": []
+   },
+   "id": 4
+  },
+  {
+   "type": "marcusolsson-dynamictext-panel",
+   "title": "Need a call",
+   "description": "The insurer changed the plan after they chose it: a new deductible, a new yearly limit, or the plan isn't sold any more.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "platform-db"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "platform-db"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "WITH f AS (SELECT (SELECT coalesce(sum(value), 0)::numeric FROM ops.business_figure WHERE topic = 'needs_a_call' AND plan_year = nullif(${year:sqlstring}, '')::int AND company = ANY(ARRAY[${company:sqlstring}]::text[])) AS people) SELECT to_char(people, 'FM999,999,999,990') AS value, people = 0 AS quiet, CASE WHEN people > 0 THEN 'warn' END AS tone, CASE WHEN people > 0 THEN 'The insurer changed their plan after they chose it, so what they were told isn''t true any more.' ELSE 'No insurer changed a plan after somebody chose it.' || coalesce((SELECT ' For ' || plan_year || ' it''s ' || to_char(sum(value), 'FM999,999,999,990') || '.' FROM ops.business_figure WHERE topic = 'needs_a_call' AND company = ANY(ARRAY[${company:sqlstring}]::text[]) GROUP BY plan_year HAVING sum(value) > 0 ORDER BY plan_year DESC LIMIT 1), '') END AS note FROM f WHERE NOT NOT EXISTS (SELECT 1 FROM ops.business_figure)"
+    }
+   ],
+   "gridPos": {
+    "x": 18,
+    "y": 3,
+    "w": 6,
+    "h": 5
+   },
+   "fieldConfig": {
+    "defaults": {},
+    "overrides": []
+   },
+   "options": {
+    "renderMode": "allRows",
+    "content": "{{#each data}}{{#if quiet}}<div class=\"lh-kpi {{tone}}\"><div class=\"lh-value\">{{value}}</div> {{#if share}}<div class=\"lh-meter\"><i style=\"width:{{share}}%\"></i></div>{{/if}} <div class=\"lh-note\">{{note}}</div></div>{{else}}<div><a class=\"lh-kpi {{tone}}\" href=\"/d/enrollment?kiosk&theme=light&var-first=Need a call#Company%20by%20company\"><div class=\"lh-value\">{{value}}</div> {{#if share}}<div class=\"lh-meter\"><i style=\"width:{{share}}%\"></i></div>{{/if}} <div class=\"lh-note\">{{note}}</div></a></div>{{/if}}{{/each}}",
+    "defaultContent": "<p class=\"lh-empty small\">No data yet</p>",
+    "editor": {
+     "language": "html",
+     "format": "auto"
+    },
+    "editors": [],
+    "wrap": true,
+    "helpers": "",
+    "afterRender": "",
+    "styles": "",
+    "status": "",
+    "externalStyles": [],
+    "contentPartials": []
+   },
+   "id": 5
+  },
+  {
+   "type": "marcusolsson-dynamictext-panel",
+   "title": "Where everybody stands",
+   "description": "Every invited employee is in exactly one group.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "platform-db"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "platform-db"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT item AS name, CASE item WHEN 'Said no' THEN 'amber' WHEN 'Still deciding' THEN 'violet' WHEN 'Missed the deadline' THEN 'rose' WHEN 'Invitation cancelled' THEN 'grey' ELSE '' END AS tint, coalesce(round(100.0 * (people) / nullif(everybody, 0)), 0) AS share, to_char(people, 'FM999,999,999,990') AS label, CASE WHEN everybody = 0 THEN '\u2013' WHEN people > 0 AND 200.0 * people < everybody THEN '<1%' WHEN people < everybody AND 200.0 * people >= 199.0 * everybody THEN '>99%' ELSE round((100.0 * people / everybody)::numeric) || '%' END AS note FROM (SELECT item, sort_order, sum(value) AS people, sum(sum(value)) OVER () AS everybody FROM ops.business_figure WHERE topic = 'enrollment' AND plan_year = nullif(${year:sqlstring}, '')::int AND company = ANY(ARRAY[${company:sqlstring}]::text[]) GROUP BY item, sort_order) t ORDER BY sort_order"
+    }
+   ],
+   "gridPos": {
+    "x": 0,
+    "y": 8,
+    "w": 8,
+    "h": 9
+   },
+   "fieldConfig": {
+    "defaults": {},
+    "overrides": []
+   },
+   "options": {
+    "renderMode": "allRows",
+    "content": "<div class=\"lh-bars\">{{#each data}}{{#if remark}}<p class=\"lh-remark\">{{remark}}</p>{{/if}} <div class=\"lh-bar\"><span>{{name}}</span><b>{{label}}</b><small>{{note}}</small> <div class=\"lh-track\"><i class=\"{{tint}}\" style=\"width:{{share}}%\"></i></div></div>{{/each}}</div>",
+    "defaultContent": "<p class=\"lh-empty small\">No figures to show</p>",
+    "editor": {
+     "language": "html",
+     "format": "auto"
+    },
+    "editors": [],
+    "wrap": true,
+    "helpers": "",
+    "afterRender": "",
+    "styles": "",
+    "status": "",
+    "externalStyles": [],
+    "contentPartials": []
+   },
+   "id": 6
+  },
+  {
+   "type": "barchart",
+   "title": "When people decided",
+   "description": "Per week, from Monday. There's a rush just before every deadline.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "platform-db"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "platform-db"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT to_char(date_trunc('week', day), 'FMDD Mon') || CASE WHEN max(date_trunc('week', day)) OVER () - min(date_trunc('week', day)) OVER () > interval '300 days' THEN to_char(date_trunc('week', day), ' ''YY') ELSE '' END AS \"Week\", sum(chose) AS \"Chose a plan\", sum(no) AS \"Said no\" FROM ( SELECT date_trunc('week', day) AS day, sum(value) FILTER (WHERE item = 'Chose a plan') AS chose, sum(value) FILTER (WHERE item = 'Said no') AS no FROM ops.business_figure WHERE topic = 'decided' AND plan_year = nullif(${year:sqlstring}, '')::int AND company = ANY(ARRAY[${company:sqlstring}]::text[]) GROUP BY 1) w GROUP BY day ORDER BY day"
+    }
+   ],
+   "gridPos": {
+    "x": 8,
+    "y": 8,
+    "w": 16,
+    "h": 9
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "locale",
+     "min": 0,
+     "decimals": 0,
+     "noValue": "No figures to show",
+     "color": {
+      "mode": "fixed",
+      "fixedColor": "#00919f"
+     },
+     "custom": {
+      "fillOpacity": 100,
+      "lineWidth": 0,
+      "axisBorderShow": false,
+      "axisSoftMin": 0,
+      "gradientMode": "none"
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Chose a plan"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#00919f"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Said no"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#cf7f00"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Still deciding"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#6d5ae6"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Missed the deadline"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#d9567c"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Enough"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#00919f"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Too low"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#d9567c"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "No allowance"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#7d8f96"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Company pays"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#00919f"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Employee pays"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#cf7f00"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Added"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#00919f"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Changed"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#cf7f00"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Removed"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#6d5ae6"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Running"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#00919f"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Waiting"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#cf7f00"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Answered"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#00919f"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Failed"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#d9567c"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Passed"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#00919f"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Scheduler"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#cf7f00"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Platform log"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#00919f"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "List of tables"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#6d5ae6"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "HR system"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#3f8fe0"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byType",
+       "options": "string"
+      },
+      "properties": [
+       {
+        "id": "noValue",
+        "value": " "
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "orientation": "vertical",
+    "stacking": "normal",
+    "barWidth": 0.72,
+    "groupWidth": 0.72,
+    "barRadius": 0.12,
+    "showValue": "never",
+    "xTickLabelRotation": 0,
+    "xTickLabelSpacing": 64,
+    "fullHighlight": true,
+    "legend": {
+     "showLegend": true,
+     "displayMode": "list",
+     "placement": "bottom",
+     "calcs": []
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "none"
+    }
+   },
+   "id": 7
+  },
+  {
+   "type": "marcusolsson-dynamictext-panel",
+   "title": "Did they take our advice?",
+   "description": "We rank the five best plans for each household.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "platform-db"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "platform-db"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT item AS name, CASE item WHEN 'Said no' THEN 'amber' WHEN 'Still deciding' THEN 'violet' WHEN 'Missed the deadline' THEN 'rose' WHEN 'Invitation cancelled' THEN 'grey' ELSE '' END AS tint, coalesce(round(100.0 * (people) / nullif(everybody, 0)), 0) AS share, to_char(people, 'FM999,999,999,990') AS label, CASE WHEN everybody = 0 THEN '\u2013' WHEN people > 0 AND 200.0 * people < everybody THEN '<1%' WHEN people < everybody AND 200.0 * people >= 199.0 * everybody THEN '>99%' ELSE round((100.0 * people / everybody)::numeric) || '%' END AS note FROM (SELECT item, sort_order, sum(value) AS people, sum(sum(value)) OVER () AS everybody FROM ops.business_figure WHERE topic = 'advice' AND plan_year = nullif(${year:sqlstring}, '')::int AND company = ANY(ARRAY[${company:sqlstring}]::text[]) GROUP BY item, sort_order) t ORDER BY sort_order"
+    }
+   ],
+   "gridPos": {
+    "x": 0,
+    "y": 17,
+    "w": 8,
+    "h": 11
+   },
+   "fieldConfig": {
+    "defaults": {},
+    "overrides": []
+   },
+   "options": {
+    "renderMode": "allRows",
+    "content": "<div class=\"lh-bars\">{{#each data}}{{#if remark}}<p class=\"lh-remark\">{{remark}}</p>{{/if}} <div class=\"lh-bar\"><span>{{name}}</span><b>{{label}}</b><small>{{note}}</small> <div class=\"lh-track\"><i class=\"{{tint}}\" style=\"width:{{share}}%\"></i></div></div>{{/each}}</div>",
+    "defaultContent": "<p class=\"lh-empty small\">No figures to show</p>",
+    "editor": {
+     "language": "html",
+     "format": "auto"
+    },
+    "editors": [],
+    "wrap": true,
+    "helpers": "",
+    "afterRender": "",
+    "styles": "",
+    "status": "",
+    "externalStyles": [],
+    "contentPartials": []
+   },
+   "id": 8
+  },
+  {
+   "type": "marcusolsson-dynamictext-panel",
+   "title": "What each kind of plan costs",
+   "description": "Average price per employee and month, families included. Bronze has low prices and high bills at the doctor, platinum the other way round. But the price also depends on age, family and home: if mostly large or older families take bronze, its average is higher than that of silver.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "platform-db"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "platform-db"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT item AS name, round(100 * company / max(company + employee) OVER ()) AS first, round(100 * employee / max(company + employee) OVER ()) AS second, '$' || to_char(company, 'FM999,999,999,990') || ' + $' || to_char(employee, 'FM999,999,999,990') AS label, to_char(people, 'FM999,999,999,990') || CASE WHEN people = 1 THEN ' person' ELSE ' people' END AS note FROM (SELECT item, sort_order, sum(value) FILTER (WHERE topic = 'plan_level') AS people, sum(value) FILTER (WHERE topic = 'company_pays') / nullif(sum(value) FILTER (WHERE topic = 'plan_level'), 0) AS company, sum(value) FILTER (WHERE topic = 'employee_pays') / nullif(sum(value) FILTER (WHERE topic = 'plan_level'), 0) AS employee FROM ops.business_figure WHERE topic IN ('plan_level', 'company_pays', 'employee_pays') AND plan_year = nullif(${year:sqlstring}, '')::int AND company = ANY(ARRAY[${company:sqlstring}]::text[]) GROUP BY 1, 2) t ORDER BY sort_order"
+    }
+   ],
+   "gridPos": {
+    "x": 8,
+    "y": 17,
+    "w": 8,
+    "h": 11
+   },
+   "fieldConfig": {
+    "defaults": {},
+    "overrides": []
+   },
+   "options": {
+    "renderMode": "allRows",
+    "content": "<div class=\"lh-key\"><span class=\"one\">Company pays</span><span class=\"amber\">Employee pays</span></div> <div class=\"lh-bars\">{{#each data}}<div class=\"lh-bar\"><span>{{name}}</span><b>{{label}}</b><small>{{note}}</small> <div class=\"lh-track\"><i style=\"width:{{first}}%\"></i><i class=\"amber\" style=\"width:{{second}}%\"></i></div></div>{{/each}}</div>",
+    "defaultContent": "<p class=\"lh-empty small\">No figures to show</p>",
+    "editor": {
+     "language": "html",
+     "format": "auto"
+    },
+    "editors": [],
+    "wrap": true,
+    "helpers": "",
+    "afterRender": "",
+    "styles": "",
+    "status": "",
+    "externalStyles": [],
+    "contentPartials": []
+   },
+   "id": 9
+  },
+  {
+   "type": "marcusolsson-dynamictext-panel",
+   "title": "Which insurers they chose",
+   "description": "The six most chosen ones, and the rest together.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "platform-db"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "platform-db"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT name, coalesce(round(100.0 * (people) / nullif(everybody, 0)), 0) AS share, to_char(people, 'FM999,999,999,990') AS label, CASE WHEN everybody = 0 THEN '\u2013' WHEN people > 0 AND 200.0 * people < everybody THEN '<1%' WHEN people < everybody AND 200.0 * people >= 199.0 * everybody THEN '>99%' ELSE round((100.0 * people / everybody)::numeric) || '%' END AS note FROM ( SELECT CASE WHEN place <= 6 THEN item ELSE 'All others' END AS name, sum(people) AS people, sum(sum(people)) OVER () AS everybody, min(place) AS place FROM (SELECT item, sum(value) AS people, row_number() OVER (ORDER BY sum(value) DESC, item) AS place FROM ops.business_figure WHERE topic = 'insurer' AND plan_year = nullif(${year:sqlstring}, '')::int AND company = ANY(ARRAY[${company:sqlstring}]::text[]) GROUP BY item) t GROUP BY 1) u ORDER BY place"
+    }
+   ],
+   "gridPos": {
+    "x": 16,
+    "y": 17,
+    "w": 8,
+    "h": 11
+   },
+   "fieldConfig": {
+    "defaults": {},
+    "overrides": []
+   },
+   "options": {
+    "renderMode": "allRows",
+    "content": "<div class=\"lh-bars\">{{#each data}}{{#if remark}}<p class=\"lh-remark\">{{remark}}</p>{{/if}} <div class=\"lh-bar\"><span>{{name}}</span><b>{{label}}</b><small>{{note}}</small> <div class=\"lh-track\"><i class=\"{{tint}}\" style=\"width:{{share}}%\"></i></div></div>{{/each}}</div>",
+    "defaultContent": "<p class=\"lh-empty small\">No figures to show</p>",
+    "editor": {
+     "language": "html",
+     "format": "auto"
+    },
+    "editors": [],
+    "wrap": true,
+    "helpers": "",
+    "afterRender": "",
+    "styles": "",
+    "status": "",
+    "externalStyles": [],
+    "contentPartials": []
+   },
+   "id": 10
+  },
+  {
+   "type": "table",
+   "title": "Company by company",
+   "description": "Click on a company to see only that one, and on a column to sort. Choose at the top which companies come first.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "platform-db"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "platform-db"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT * FROM (SELECT company AS \"Company\", sum(value) FILTER (WHERE topic = 'enrollment') AS \"Invited\", round((100 * coalesce(sum(value) FILTER (WHERE topic = 'enrollment' AND item = 'Chose a plan'), 0) / nullif(sum(value) FILTER (WHERE topic = 'enrollment'), 0))::numeric) AS \"Chose a plan\", coalesce(sum(value) FILTER (WHERE topic = 'enrollment' AND item = 'Still deciding'), 0) AS \"Still deciding\", coalesce(sum(value) FILTER (WHERE topic = 'enrollment' AND item = 'Missed the deadline'), 0) AS \"Missed the deadline\", round((100 * coalesce(sum(value) FILTER (WHERE topic = 'advice' AND item <> 'Another plan'), 0) / nullif(sum(value) FILTER (WHERE topic = 'advice'), 0))::numeric) AS \"Took our advice\", coalesce(sum(value) FILTER (WHERE topic = 'needs_a_call'), 0) AS \"Need a call\", round((sum(value) FILTER (WHERE topic = 'company_pays') / nullif(sum(value) FILTER (WHERE topic = 'plan_level'), 0))::numeric) AS \"Company pays\", round((sum(value) FILTER (WHERE topic = 'employee_pays') / nullif(sum(value) FILTER (WHERE topic = 'plan_level'), 0))::numeric) AS \"Employee pays\" FROM ops.business_figure WHERE topic IN ('enrollment', 'advice', 'needs_a_call', 'plan_level', 'company_pays', 'employee_pays') AND plan_year = nullif(${year:sqlstring}, '')::int AND company = ANY(ARRAY[${company:sqlstring}]::text[]) GROUP BY company) t ORDER BY CASE ${first:sqlstring} WHEN 'Still deciding' THEN \"Still deciding\" WHEN 'Need a call' THEN \"Need a call\" WHEN 'Missed the deadline' THEN \"Missed the deadline\" WHEN 'Largest companies' THEN \"Invited\" END DESC, \"Invited\" DESC, \"Company\""
+    }
+   ],
+   "gridPos": {
+    "x": 0,
+    "y": 28,
+    "w": 24,
+    "h": 15
+   },
+   "fieldConfig": {
+    "defaults": {
+     "noValue": "No figures to show",
+     "custom": {
+      "align": "auto",
+      "filterable": false,
+      "minWidth": 80,
+      "wrapHeaderText": true
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Company"
+      },
+      "properties": [
+       {
+        "id": "custom.filterable",
+        "value": true
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Company"
+      },
+      "properties": [
+       {
+        "id": "links",
+        "value": [
+         {
+          "title": "Show only this company",
+          "url": "/d/enrollment?kiosk&theme=light&var-year=${year}&var-company=${__value.raw:percentencode}",
+          "targetBlank": false
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Chose a plan"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "percent"
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Took our advice"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "percent"
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Company pays"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "currency:financial:$"
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Employee pays"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "currency:financial:$"
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Company"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 210
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Missed the deadline"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 95
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Invited"
+      },
+      "properties": [
+       {
+        "id": "custom.minWidth",
+        "value": 76
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Chose a plan"
+      },
+      "properties": [
+       {
+        "id": "custom.minWidth",
+        "value": 76
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Still deciding"
+      },
+      "properties": [
+       {
+        "id": "custom.minWidth",
+        "value": 76
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Took our advice"
+      },
+      "properties": [
+       {
+        "id": "custom.minWidth",
+        "value": 76
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Need a call"
+      },
+      "properties": [
+       {
+        "id": "custom.minWidth",
+        "value": 76
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Company pays"
+      },
+      "properties": [
+       {
+        "id": "custom.minWidth",
+        "value": 76
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Employee pays"
+      },
+      "properties": [
+       {
+        "id": "custom.minWidth",
+        "value": 76
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Took our advice"
+      },
+      "properties": [
+       {
+        "id": "noValue",
+        "value": "\u2013"
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Company pays"
+      },
+      "properties": [
+       {
+        "id": "noValue",
+        "value": "\u2013"
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Employee pays"
+      },
+      "properties": [
+       {
+        "id": "noValue",
+        "value": "\u2013"
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "showHeader": true,
+    "cellHeight": "sm",
+    "enablePagination": true
+   },
+   "id": 11
+  }
+ ]
+}

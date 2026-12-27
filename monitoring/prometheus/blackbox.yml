@@ -1,0 +1,6 @@
+# How blackbox-exporter asks: it opens the address and expects the answer 200 within five seconds.
+modules:
+  answers:
+    prober: http
+    timeout: 5s
+    http: { preferred_ip_protocol: ip4 }

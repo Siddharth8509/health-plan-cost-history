@@ -1,0 +1,18 @@
+setting,name,value,meaning
+network,PPO,-1,the widest choice of doctors
+network,POS,0,in between
+network,EPO,0,in between
+network,HMO,1,the narrowest choice of doctors
+weight,network,2.5,how much the choice of doctors counts
+weight,deductible,4,what the patient pays before the plan pays anything
+weight,max_out_of_pocket,3,the most that the patient pays in a year
+weight,pcp,1,a visit to the family doctor
+weight,specialist,0.5,a visit to a specialist
+weight,rx1,0.6,a generic drug
+weight,rx2,0.2,a preferred brand drug
+weight,rx3,0.2,any other brand drug
+full_price,pcp,200,dollars that count when the plan has no copay from day one
+full_price,specialist,300,the same
+full_price,rx1,50,the same
+full_price,rx2,200,the same
+full_price,rx3,250,the same
